@@ -1,0 +1,59 @@
+<!doctype html><meta charset="utf-8"><body style="margin:0;background:#000">
+<script type="module">
+import { THREE, createStage, composite, clamp, lerp, smooth, ease, span, rng, text, vignette, grain, fade, makeSub, makeBeams, makeSnow } from './common.js'
+
+// Scene 6 (14 s): the submersible glides away into the dark; its lights shrink and go out; fade to black;
+// "WOULD YOU DARE TO GO DEEPER?"
+let scene, camera, sub, snow, camLight
+
+window.setup = async (W, H) => {
+  const gpu = await createStage(W, H)
+  scene = new THREE.Scene()
+  scene.background = new THREE.Color(0x000306)
+  scene.fog = new THREE.FogExp2(0x000306, 0.018)
+  camera = new THREE.PerspectiveCamera(40, W / H, 0.1, 2000)
+  sub = makeSub()
+  makeBeams(sub)
+  scene.add(sub)
+  snow = makeSnow(7000, 90, 8, 0.15)
+  snow.material.opacity = 0.3
+  scene.add(snow)
+  camLight = new THREE.PointLight(0x7fb0d8, 40, 60, 1.6)
+  scene.add(camLight, new THREE.AmbientLight(0x0a1a2a, 0.3))
+  return gpu
+}
+
+window.frame = async (t) => {
+  // The sub turns away and glides off, down and into the distance.
+  const k = ease(span(t, 0, 9))
+  sub.position.set(lerp(2, -8, k), lerp(0, -18, k ** 1.4), lerp(0, -110, k))
+  sub.rotation.set(0, lerp(-1.3, -2.7, ease(span(t, 0, 5))), lerp(0, -0.12, k))
+  const lights = 1 - span(t, 6.2, 7.6)
+  const flick = t > 6.2 && t < 7.6 ? lights * (Math.sin(t * 70) > -0.2 ? 1 : 0.15) : lights
+  sub.userData.setLights(flick)
+  sub.userData.beamMat.uniforms.uStrength.value = 0.2 * flick
+  camera.position.set(0, 1.5, 16)
+  camera.lookAt(sub.position.x * 0.5, sub.position.y * 0.6, -20)
+  camLight.position.set(0, 4, 10)
+  camLight.intensity = 40 * (1 - span(t, 1.5, 4))
+  snow.userData.update(t, 0.6, new THREE.Vector3(0, 0, -20))
+
+  return composite(scene, camera, (ctx, W, H) => {
+    const S = W / 3840
+    vignette(ctx, W, H, 0.75)
+    grain(ctx, W, H, t, 0.04)
+    fade(ctx, W, H, span(t, 7.0, 8.4))
+    // End card.
+    const a = span(t, 8.6, 9.8) * (1 - span(t, 13.3, 14))
+    if (a > 0) {
+      const glow = 40 * S + Math.sin(t * 2) * 10 * S
+      text(ctx, 'WOULD YOU DARE', W / 2, H / 2 - 95 * S, { size: 170 * S, alpha: a, spacing: 26 * S, glow, color: '#e9f6ff' })
+      text(ctx, 'TO GO DEEPER?', W / 2, H / 2 + 105 * S, { size: 170 * S, alpha: a, spacing: 26 * S, glow, color: '#5fd4ff' })
+      ctx.fillStyle = `rgba(95,212,255,${a * 0.8})`
+      const w = lerp(0, 900 * S, ease(span(t, 9.2, 10.6)))
+      ctx.fillRect(W / 2 - w / 2, H / 2 + 230 * S, w, 5 * S)
+    }
+    fade(ctx, W, H, 1 - span(t, 0, 0.6))
+  })
+}
+</script>

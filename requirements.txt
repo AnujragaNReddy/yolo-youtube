@@ -1,0 +1,10 @@
+google-api-python-client
+google-auth-oauthlib
+fastapi
+uvicorn[standard]
+pillow
+av>=15,<17
+faster-whisper
+yt-dlp
+playwright
+numpy

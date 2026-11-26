@@ -1,0 +1,121 @@
+<!doctype html><meta charset="utf-8"><body style="margin:0;background:#000">
+<script type="module">
+import { createStage, composite, clamp, lerp, smooth, ease, span, rng, text, vignette, grain, fade } from './common.js'
+
+// Scene 5 (18 s): to scale. Mount Everest (8,849 m) drops into the Mariana Trench (10,935 m at Challenger Deep);
+// its summit still sits about 2,086 m below the surface.
+const EVEREST = 8849, DEEP = 10935
+let ridge = []
+
+window.setup = async (W, H) => {
+  const gpu = await createStage(W, H)
+  // A jagged mountain silhouette, normalised: x in 0..1, y in 0..1 (1 = summit).
+  const r = rng(21), pts = []
+  const n = 60
+  for (let i = 0; i <= n; i++) {
+    const x = i / n
+    const base = 1 - Math.abs(x - 0.52) / 0.52
+    let y = Math.pow(clamp(base), 1.25) + (r() - 0.5) * 0.06 * base
+    if (Math.abs(x - 0.52) < 0.02) y = 1
+    pts.push([x, clamp(y, 0, 1)])
+  }
+  ridge = pts
+  return gpu
+}
+
+window.frame = async (t) => {
+  return composite(null, null, (ctx, W, H) => {
+    const S = W / 3840
+    // Vertical scale: sea level at 38% of the height; 1 m = k px.
+    const sea = H * 0.45
+    const k = (H * 0.49) / DEEP
+    const yOf = (m) => sea - m * k    // m: + above sea level, - below
+    const cx = W * 0.5
+    const floorY = yOf(-6000), bottom = yOf(-DEEP)
+
+    // Sky and ocean.
+    let g = ctx.createLinearGradient(0, 0, 0, sea)
+    g.addColorStop(0, '#02060f'); g.addColorStop(1, '#0d2238')
+    ctx.fillStyle = g; ctx.fillRect(0, 0, W, sea)
+    g = ctx.createLinearGradient(0, sea, 0, H)
+    g.addColorStop(0, '#0a5a86'); g.addColorStop(0.08, '#064066'); g.addColorStop(0.35, '#021a33'); g.addColorStop(1, '#000206')
+    ctx.fillStyle = g; ctx.fillRect(0, sea, W, H - sea)
+
+    // Everest: appears standing on the right at sea level, then is lowered into the trench.
+    const appear = span(t, 1.4, 2.6)
+    const drop = ease(span(t, 4.8, 10.2))
+    const mw = 1000 * S                                   // drawn width (not to scale horizontally)
+    const startX = W * 0.74, endX = cx
+    const baseM = lerp(0, -DEEP, drop)                    // where its base sits
+    const mx = lerp(startX, endX, ease(span(t, 4.2, 7.5)))
+    const baseY = yOf(baseM), topY = yOf(baseM + EVEREST)
+    if (appear > 0) {
+      ctx.save()
+      ctx.globalAlpha = appear
+      const path = new Path2D()
+      ridge.forEach(([x, y], i) => {
+        const px = mx - mw / 2 + x * mw, py = lerp(baseY, topY, y)
+        i ? path.lineTo(px, py) : path.moveTo(px, py)
+      })
+      path.closePath()
+      const mg = ctx.createLinearGradient(0, topY, 0, baseY)
+      mg.addColorStop(0, '#f4f8fb'); mg.addColorStop(0.16, '#cfd8e0'); mg.addColorStop(0.3, '#6c7680'); mg.addColorStop(1, '#2b3036')
+      ctx.fillStyle = mg; ctx.fill(path)
+      ctx.strokeStyle = 'rgba(255,255,255,0.5)'; ctx.lineWidth = 3 * S; ctx.stroke(path)
+      ctx.restore()
+      const la = appear * (1 - span(t, 4.4, 5.0))
+      text(ctx, 'MOUNT EVEREST', mx - 330 * S, topY + 120 * S, { size: 70 * S, align: 'right', alpha: la, spacing: 12 * S })
+      text(ctx, '8,849 m tall', mx - 330 * S, topY + 190 * S, { size: 46 * S, weight: 400, align: 'right', alpha: la, color: '#d8e6f0' })
+    }
+
+    // The trench: a V-shaped cross-section, seafloor at ~6,000 m either side.
+    ctx.fillStyle = '#05070b'
+    ctx.beginPath()
+    ctx.moveTo(0, floorY + 20 * S)
+    ctx.bezierCurveTo(W * 0.15, floorY - 30 * S, W * 0.22, floorY + 10 * S, cx - 760 * S, floorY)
+    ctx.bezierCurveTo(cx - 520 * S, floorY + 40 * S, cx - 200 * S, bottom - 40 * S, cx - 40 * S, bottom)
+    ctx.lineTo(cx + 40 * S, bottom)
+    ctx.bezierCurveTo(cx + 200 * S, bottom - 40 * S, cx + 520 * S, floorY + 40 * S, cx + 760 * S, floorY)
+    ctx.bezierCurveTo(W * 0.78, floorY - 20 * S, W * 0.85, floorY + 15 * S, W, floorY + 10 * S)
+    ctx.lineTo(W, H); ctx.lineTo(0, H); ctx.closePath(); ctx.fill()
+    ctx.strokeStyle = 'rgba(90,150,200,0.35)'; ctx.lineWidth = 4 * S; ctx.stroke()
+
+    // Sea surface line.
+    ctx.strokeStyle = 'rgba(160,220,255,0.9)'; ctx.lineWidth = 5 * S
+    ctx.beginPath(); ctx.moveTo(0, sea); ctx.lineTo(W, sea); ctx.stroke()
+    text(ctx, 'SEA LEVEL', 120 * S, sea - 40 * S, { size: 40 * S, weight: 600, align: 'left', color: '#bfeaff', spacing: 8 * S, alpha: span(t, 0.5, 1.5) })
+
+    // Depth scale on the left.
+    const sa = span(t, 0.8, 2)
+    for (let m = 0; m <= 10000; m += 2000) {
+      const y = yOf(-m)
+      ctx.strokeStyle = `rgba(160,220,255,${0.25 * sa})`; ctx.lineWidth = 2 * S
+      ctx.setLineDash([10 * S, 14 * S]); ctx.beginPath(); ctx.moveTo(380 * S, y); ctx.lineTo(W - 120 * S, y); ctx.stroke(); ctx.setLineDash([])
+      if (m) text(ctx, `${m.toLocaleString('en-US')} m`, 340 * S, y, { size: 36 * S, weight: 500, align: 'right', color: '#9fc8e0', alpha: sa })
+    }
+
+    // Once it's in: bracket from the summit to the surface, and the deep's label.
+    const b = span(t, 10.2, 11.2)
+    if (b > 0) {
+      const x = mx + 260 * S
+      ctx.strokeStyle = `rgba(255,214,120,${b})`; ctx.lineWidth = 5 * S
+      ctx.beginPath(); ctx.moveTo(x - 30 * S, sea); ctx.lineTo(x, sea); ctx.lineTo(x, topY); ctx.lineTo(x - 30 * S, topY); ctx.stroke()
+      ctx.beginPath(); ctx.moveTo(mx, topY); ctx.lineTo(x - 30 * S, topY); ctx.stroke()
+      text(ctx, '≈ 2,086 m of water', x + 40 * S, (sea + topY) / 2 - 34 * S, { size: 64 * S, align: 'left', alpha: b, color: '#ffd678' })
+      text(ctx, 'still above the summit (1.3 miles)', x + 40 * S, (sea + topY) / 2 + 36 * S, { size: 44 * S, weight: 400, align: 'left', alpha: b, color: '#ffe9b8' })
+    }
+    const d = span(t, 8.6, 9.6)
+    if (d > 0) {
+      text(ctx, 'CHALLENGER DEEP', cx + 540 * S, bottom - 60 * S, { size: 66 * S, align: 'left', alpha: d, color: '#ff6a5e', spacing: 12 * S })
+      text(ctx, '≈ 10,935 m', cx + 540 * S, bottom + 14 * S, { size: 50 * S, weight: 500, align: 'left', alpha: d, color: '#ffd9d4' })
+      ctx.strokeStyle = `rgba(255,106,94,${d})`; ctx.lineWidth = 3 * S
+      ctx.beginPath(); ctx.moveTo(cx + 80 * S, bottom - 10 * S); ctx.lineTo(cx + 520 * S, bottom - 40 * S); ctx.stroke()
+    }
+    text(ctx, 'Depths to scale · widths not to scale', W - 80 * S, H - 70 * S, { size: 30 * S, weight: 400, align: 'right', alpha: 0.55 * span(t, 1, 2) })
+    vignette(ctx, W, H, 0.45)
+    grain(ctx, W, H, t, 0.03)
+    fade(ctx, W, H, 1 - span(t, 0, 0.8))
+    fade(ctx, W, H, span(t, 17.2, 18))
+  })
+}
+</script>

@@ -1,0 +1,156 @@
+<!doctype html><meta charset="utf-8"><body style="margin:0;background:#000">
+<script type="module">
+import { THREE, createStage, composite, clamp, lerp, smooth, ease, span, rng, text, vignette, grain, fade } from './common.js'
+
+// Scene 2 (18 s): a 3D model of the Mariana Trench. Crescent trench bowing east, the Mariana island arc to the
+// west (Guam near the southern end), Challenger Deep at the trench's southern end. Depths in km, scaled.
+const VEX = 1.6  // vertical exaggeration, units per km
+let scene, camera, terrain, water, cdPos, guamPos, labels = {}
+
+// Smooth value noise for natural relief.
+const r = rng(42), P = new Float32Array(512)
+for (let i = 0; i < 512; i++) P[i] = r()
+const hash = (x, y) => P[((x * 73856093) ^ (y * 19349663)) & 511]
+function vnoise(x, y) {
+  const xi = Math.floor(x), yi = Math.floor(y), xf = x - xi, yf = y - yi
+  const u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf)
+  const a = hash(xi, yi), b = hash(xi + 1, yi), c = hash(xi, yi + 1), d = hash(xi + 1, yi + 1)
+  return lerp(lerp(a, b, u), lerp(c, d, u), v) * 2 - 1
+}
+const fbm = (x, y) => { let s = 0, a = 0.5, f = 1; for (let i = 0; i < 6; i++) { s += a * vnoise(x * f, y * f); a *= 0.5; f *= 2.03 } return s }
+
+// The trench line: an arc bowing east (+x), running north (-z) to south (+z), hooking west at the south end.
+const ARC_C = new THREE.Vector2(-260, 30), ARC_R = 260
+function trenchInfo(x, z) {
+  const dx = x - ARC_C.x, dz = z - ARC_C.y
+  const d = Math.hypot(dx, dz) - ARC_R            // + east of the trench line, - west
+  const ang = Math.atan2(dz, dx)                 // 0 at the eastmost point
+  return { d, ang }
+}
+function depthKm(x, z) {
+  const { d, ang } = trenchInfo(x, z)
+  const along = clamp(1.25 - Math.abs(ang - 0.15) / 0.9)              // trench fades out at both ends
+  const south = Math.exp(-Math.pow((ang - 0.52) / 0.09, 2))           // Challenger Deep region (southern end)
+  const trenchDepth = 2.8 * along + 2.2 * south                       // below the ~6 km plain
+  const trench = trenchDepth * Math.exp(-Math.pow((d + 2) / (d < -2 ? 9 : 15), 2))
+  const arc = Math.exp(-Math.pow((d + 70) / 26, 2)) * 5.4 * clamp(1.2 - Math.abs(ang - 0.15) / 1.1)  // island arc
+  const ridge = Math.exp(-Math.pow((d + 150) / 30, 2)) * 2.0 * clamp(1 - Math.abs(ang) / 1.2)
+  let h = -6.1 - trench + arc + ridge + fbm(x * 0.012, z * 0.012) * 0.9 + fbm(x * 0.05, z * 0.05) * 0.25
+  // Guam: a volcanic island breaking the surface near the southern end of the arc.
+  const g = Math.exp(-((x - guamPos.x) ** 2 + (z - guamPos.y) ** 2) / (2 * 9 ** 2))
+  h = Math.max(h, lerp(h, 0.35, g))
+  return Math.min(h, 0.4)
+}
+
+function palette(h) {
+  // Bathymetric colours: land, shallow cyan, mid blue, deep indigo, trench near-black violet.
+  const stops = [[0.1, [0.42, 0.55, 0.32]], [0, [0.55, 0.86, 0.9]], [-1.5, [0.2, 0.6, 0.82]], [-4, [0.08, 0.3, 0.62]],
+    [-6, [0.05, 0.17, 0.45]], [-7.2, [0.12, 0.08, 0.34]], [-8.6, [0.08, 0.02, 0.16]], [-10, [0.03, 0.0, 0.06]], [-11.2, [0.01, 0.0, 0.02]]]
+  for (let i = 0; i < stops.length - 1; i++) {
+    const [h0, c0] = stops[i], [h1, c1] = stops[i + 1]
+    if (h <= h0 && h >= h1) { const k = (h0 - h) / (h0 - h1); return c0.map((v, j) => lerp(v, c1[j], k)) }
+  }
+  return h > 0 ? stops[0][1] : stops[stops.length - 1][1]
+}
+
+window.setup = async (W, H) => {
+  const gpu = await createStage(W, H)
+  scene = new THREE.Scene()
+  scene.background = new THREE.Color(0x01040a)
+  scene.fog = new THREE.Fog(0x01040a, 380, 820)
+  camera = new THREE.PerspectiveCamera(38, W / H, 1, 3000)
+
+  // Guam sits on the arc near the southern end; Challenger Deep just south-west of it, in the trench.
+  const angG = 0.44, angCD = 0.52
+  guamPos = new THREE.Vector2(ARC_C.x + Math.cos(angG) * (ARC_R - 72), ARC_C.y + Math.sin(angG) * (ARC_R - 72))
+  const N = 520, S = 1000
+  const geo = new THREE.PlaneGeometry(S, S, N, N)
+  geo.rotateX(-Math.PI / 2)
+  const pos = geo.attributes.position, col = new Float32Array(pos.count * 3)
+  let deepest = { h: 0 }
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i), z = pos.getZ(i)
+    const h = depthKm(x, z)
+    pos.setY(i, h * VEX * 6)
+    const c = palette(h)
+    col.set(c, i * 3)
+    if (h < deepest.h) deepest = { h, x, z }
+  }
+  geo.setAttribute('color', new THREE.BufferAttribute(col, 3))
+  geo.computeVertexNormals()
+  terrain = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, metalness: 0.0, flatShading: false }))
+  scene.add(terrain)
+  cdPos = new THREE.Vector3(deepest.x, deepest.h * VEX * 6, deepest.z)
+
+  // Sea surface: a faint glassy sheet at sea level.
+  water = new THREE.Mesh(new THREE.PlaneGeometry(S, S), new THREE.MeshStandardMaterial({ color: 0x3a8cc4, transparent: true, opacity: 0.12, roughness: 0.1, metalness: 0.3, depthWrite: false }))
+  water.rotation.x = -Math.PI / 2
+  water.position.y = 0.2
+  scene.add(water)
+
+  const key = new THREE.DirectionalLight(0xcfe6ff, 3.2); key.position.set(-260, 160, -140)
+  const fill = new THREE.DirectionalLight(0x5a6cff, 0.6); fill.position.set(220, 80, 200)
+  scene.add(key, fill, new THREE.HemisphereLight(0x4a7aa8, 0x05060c, 0.22))
+
+  labels = {
+    trench: new THREE.Vector3(ARC_C.x + Math.cos(-0.15) * ARC_R + 18, -40, ARC_C.y + Math.sin(-0.15) * ARC_R),
+    guam: new THREE.Vector3(guamPos.x, 6, guamPos.y),
+    phil: new THREE.Vector3(-210, -20, -40),
+    pac: new THREE.Vector3(150, -30, -60),
+  }
+  return `${gpu}; deepest ${deepest.h.toFixed(2)} km at ${deepest.x.toFixed(0)},${deepest.z.toFixed(0)}`
+}
+
+function screen(v, W, H) {
+  const p = v.clone().project(camera)
+  return { x: (p.x + 1) / 2 * W, y: (1 - p.y) / 2 * H, behind: p.z > 1 }
+}
+
+window.frame = async (t) => {
+  // Slow orbit from the north-east, pushing in on Challenger Deep.
+  const k = ease(span(t, 0, 18))
+  const ang = lerp(-0.95, 0.15, k)
+  const radius = lerp(470, 260, ease(span(t, 0, 16)))
+  const height = lerp(360, 210, ease(span(t, 0, 16)))
+  const look = new THREE.Vector3().lerpVectors(new THREE.Vector3(-30, -50, 20), cdPos, ease(span(t, 2, 15)) * 0.85)
+  camera.position.set(look.x + Math.cos(ang) * radius, height, look.z - Math.sin(ang) * radius * 0.9 - 60)
+  camera.lookAt(look)
+  camera.updateMatrixWorld()
+
+  return composite(scene, camera, (ctx, W, H) => {
+    const S = W / 3840
+    const lab = (v, str, sub, a, color = '#ffffff') => {
+      if (a <= 0) return
+      const p = screen(v, W, H)
+      if (p.behind) return
+      text(ctx, str, p.x, p.y, { size: 64 * S, alpha: a, spacing: 12 * S, color })
+      if (sub) text(ctx, sub, p.x, p.y + 64 * S, { size: 40 * S, weight: 400, alpha: a * 0.85, color: '#9fd8ff', spacing: 4 * S })
+    }
+    lab(labels.trench, 'MARIANA TRENCH', '2,550 km long', span(t, 1.5, 2.5) * (1 - span(t, 12, 13)))
+    lab(labels.phil, 'PHILIPPINE SEA', '', span(t, 2.5, 3.5) * (1 - span(t, 9, 10)) * 0.8)
+    lab(labels.pac, 'PACIFIC OCEAN', '', span(t, 2.5, 3.5) * (1 - span(t, 9, 10)) * 0.8)
+    lab(labels.guam, 'GUAM', '', span(t, 5, 6) * (1 - span(t, 15, 16)), '#e8f4ff')
+
+    // Challenger Deep marker: a vertical line down into the trench and a pulsing ring.
+    const a = span(t, 7.5, 8.5)
+    if (a > 0) {
+      const p = screen(cdPos, W, H), top = { x: p.x, y: Math.max(p.y - 420 * S, 240 * S) }
+      ctx.strokeStyle = `rgba(255,80,70,${a})`; ctx.lineWidth = 5 * S
+      ctx.setLineDash([16 * S, 12 * S]); ctx.beginPath(); ctx.moveTo(top.x, top.y); ctx.lineTo(p.x, p.y); ctx.stroke(); ctx.setLineDash([])
+      for (let i = 0; i < 2; i++) {
+        const ph = (t * 0.8 + i / 2) % 1
+        ctx.strokeStyle = `rgba(255,80,70,${a * (1 - ph)})`
+        ctx.beginPath(); ctx.ellipse(p.x, p.y, (20 + ph * 110) * S, (8 + ph * 44) * S, 0, 0, Math.PI * 2); ctx.stroke()
+      }
+      ctx.fillStyle = `rgba(255,80,70,${a})`; ctx.beginPath(); ctx.arc(p.x, p.y, 12 * S, 0, Math.PI * 2); ctx.fill()
+      text(ctx, 'CHALLENGER DEEP', top.x, top.y - 90 * S, { size: 76 * S, alpha: a, spacing: 14 * S, color: '#ff6a5e' })
+      text(ctx, '≈ 10,935 m below sea level', top.x, top.y - 20 * S, { size: 46 * S, weight: 400, alpha: a, color: '#ffd9d4', spacing: 3 * S })
+    }
+    text(ctx, '3D visualisation · vertical scale exaggerated', W - 60 * S, H - 60 * S, { size: 30 * S, weight: 400, align: 'right', alpha: 0.55 * span(t, 1, 2) })
+    vignette(ctx, W, H, 0.6)
+    grain(ctx, W, H, t, 0.03)
+    fade(ctx, W, H, 1 - span(t, 0, 0.7), '2,22,48')
+    fade(ctx, W, H, span(t, 17.2, 18))
+  })
+}
+</script>

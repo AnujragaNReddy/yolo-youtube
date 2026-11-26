@@ -1,0 +1,223 @@
+<!doctype html><meta charset="utf-8"><body style="margin:0;background:#000">
+<script type="module">
+import { THREE, stage, createStage, composite, clamp, lerp, smooth, ease, span, rng, text, vignette, grain, fade } from './common.js'
+
+// Scene 1 (12 s): Earth from space turns to the Pacific, the camera dives to the Mariana Trench, plunges under.
+const MARIANA = { lat: 11.35, lon: 142.2 }
+let scene, camera, earth, patch, clouds, atmo, stars, sun
+const toVec = (lat, lon, r) => {
+  const phi = THREE.MathUtils.degToRad(90 - lat), th = THREE.MathUtils.degToRad(lon + 180)
+  return new THREE.Vector3(-r * Math.sin(phi) * Math.cos(th), r * Math.cos(phi), r * Math.sin(phi) * Math.sin(th))
+}
+
+
+const sunView = new THREE.Vector3()
+function earthMat(map) {
+  return new THREE.ShaderMaterial({
+    uniforms: { map: { value: map }, sunDir: { value: sunView } },
+    vertexShader: `varying vec2 vUv; varying vec3 vN; varying vec3 vP;
+      void main(){ vUv = uv; vN = normalize(normalMatrix*normal); vec4 mv = modelViewMatrix*vec4(position,1.0); vP = mv.xyz; gl_Position = projectionMatrix*mv; }`,
+    fragmentShader: `uniform sampler2D map; uniform vec3 sunDir; varying vec2 vUv; varying vec3 vN; varying vec3 vP;
+      void main(){
+        vec3 c = texture2D(map, vUv).rgb;
+        float ocean = smoothstep(0.004, 0.03, c.b - max(c.r, c.g));
+        vec3 N = normalize(vN), L = normalize(sunDir), V = normalize(-vP), H = normalize(L + V);
+        float ndl = max(dot(N, L), 0.0);
+        c = mix(c, c * vec3(0.8, 1.0, 1.3) + vec3(0.0, 0.006, 0.02), ocean);
+        vec3 col = c * (0.05 + 1.35 * ndl);
+        col += ocean * pow(max(dot(N, H), 0.0), 700.0) * vec3(1.0, 0.92, 0.75) * 1.1;
+        col += ocean * pow(max(dot(N, H), 0.0), 40.0) * vec3(0.25, 0.4, 0.6) * 0.06;
+        float rim = pow(1.0 - max(dot(N, V), 0.0), 3.0);
+        col += vec3(0.25, 0.5, 1.0) * rim * (0.25 + ndl) * 0.8;
+        gl_FragColor = vec4(col, 1.0);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`,
+  })
+}
+
+// The sea surface for the last seconds before the plunge: waves, sky reflection, sun glitter.
+let oScene, oCam, oMat
+function setupOcean(W, H) {
+  oScene = new THREE.Scene()
+  oCam = new THREE.PerspectiveCamera(50, W / H, 0.1, 5000)
+  oMat = new THREE.ShaderMaterial({
+    uniforms: { t: { value: 0 }, camPos: { value: new THREE.Vector3() } },
+    vertexShader: `varying vec3 vW; void main(){ vec4 w = modelMatrix*vec4(position,1.0); vW = w.xyz; gl_Position = projectionMatrix*viewMatrix*w; }`,
+    fragmentShader: `uniform float t; uniform vec3 camPos; varying vec3 vW;
+      vec2 wave(vec2 p, vec2 d, float f, float a, float s){ float ph = dot(p, d) * f + t * s; return d * cos(ph) * a * f; }
+      void main(){
+        vec2 p = vW.xz; vec2 g = vec2(0.0);
+        g += wave(p, normalize(vec2(1.0, 0.3)), 0.020, 6.0, 1.1);
+        g += wave(p, normalize(vec2(-0.4, 1.0)), 0.045, 2.2, 1.6);
+        g += wave(p, normalize(vec2(0.8, -0.7)), 0.11, 0.8, 2.3);
+        g += wave(p, normalize(vec2(0.2, 1.0)), 0.27, 0.25, 3.1);
+        g += wave(p, normalize(vec2(-1.0, -0.2)), 0.61, 0.09, 4.2);
+        g += wave(p, normalize(vec2(0.6, 0.9)), 1.3, 0.035, 5.7);
+        vec3 N = normalize(vec3(-g.x, 1.0, -g.y));
+        vec3 V = normalize(camPos - vW);
+        vec3 L = normalize(vec3(0.5, 0.35, -1.0));
+        float fres = 0.02 + 0.7 * pow(1.0 - max(dot(N, V), 0.0), 5.0);
+        vec3 R = reflect(-V, N);
+        vec3 sky = mix(vec3(0.3, 0.5, 0.78), vec3(0.05, 0.18, 0.5), clamp(R.y * 2.0, 0.0, 1.0));
+        vec3 deep = vec3(0.006, 0.06, 0.15);
+        vec3 col = mix(deep, sky, fres);
+        col += pow(max(dot(R, L), 0.0), 600.0) * vec3(1.0, 0.95, 0.8) * 30.0;
+        float dist = length(camPos - vW);
+        col = mix(col, vec3(0.45, 0.62, 0.84), clamp(dist / 5000.0, 0.0, 1.0) * 0.5);
+        gl_FragColor = vec4(col, 1.0);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`,
+  })
+  const sea = new THREE.Mesh(new THREE.PlaneGeometry(6000, 6000, 1, 1), oMat)
+  sea.rotation.x = -Math.PI / 2
+  oScene.add(sea)
+  oScene.background = new THREE.Color(0x86a9d4)
+}
+
+window.setup = async (W, H) => {
+  const gpu = await createStage(W, H)
+  scene = new THREE.Scene()
+  camera = new THREE.PerspectiveCamera(32, W / H, 0.001, 1000)
+  const load = (u) => new Promise((res) => new THREE.TextureLoader().load(u, (t) => { t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 16; res(t) }))
+  const [tex, patchTex] = await Promise.all([load('assets/earth8k.jpg'), load('assets/pacific_patch.jpg')])
+
+  earth = new THREE.Mesh(new THREE.SphereGeometry(1, 256, 128), earthMat(tex))
+  scene.add(earth)
+  // High-resolution patch of the western Pacific (120E-165E, 5S-30N) for the close approach.
+  const phiStart = THREE.MathUtils.degToRad(120 + 180), phiLen = THREE.MathUtils.degToRad(45)
+  const thStart = THREE.MathUtils.degToRad(90 - 30), thLen = THREE.MathUtils.degToRad(35)
+  patch = new THREE.Mesh(new THREE.SphereGeometry(1.0004, 256, 256, phiStart, phiLen, thStart, thLen),
+    earthMat(patchTex))
+  // SphereGeometry's phi runs the other way from our lon mapping: mirror to line it up.
+  patch.scale.x = -1
+  patch.rotation.y = Math.PI
+  earth.add(patch)
+
+  // Soft atmospheric glow around the limb.
+  atmo = new THREE.Mesh(new THREE.SphereGeometry(1.045, 128, 64), new THREE.ShaderMaterial({
+    transparent: true, side: THREE.BackSide, blending: THREE.AdditiveBlending, depthWrite: false,
+    vertexShader: `varying vec3 vN; void main(){ vN = normalize(normalMatrix*normal); gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0); }`,
+    fragmentShader: `varying vec3 vN; void main(){ float f = pow(max(0.72 - dot(vN, vec3(0.0,0.0,1.0)), 0.0), 4.0); gl_FragColor = vec4(0.32,0.62,1.0,1.0) * f * 2.2; }`,
+  }))
+  scene.add(atmo)
+  setupOcean(W, H)
+
+  // Stars.
+  const r = rng(11), n = 5000, p = new Float32Array(n * 3)
+  for (let i = 0; i < n; i++) { const v = new THREE.Vector3(r() - 0.5, r() - 0.5, r() - 0.5).normalize().multiplyScalar(300); p.set([v.x, v.y, v.z], i * 3) }
+  const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.BufferAttribute(p, 3))
+  stars = new THREE.Points(sg, new THREE.PointsMaterial({ color: 0xffffff, size: 0.6, sizeAttenuation: true, transparent: true, opacity: 0.8 }))
+  scene.add(stars)
+
+  sun = new THREE.DirectionalLight(0xffffff, 3.2)
+  scene.add(sun)
+  return gpu
+}
+
+window.frame = async (t) => {
+  // Rotate the Earth so the Pacific swings into view, then dive towards the trench.
+  const target = toVec(MARIANA.lat, MARIANA.lon, 1)
+  earth.rotation.y = lerp(-1.4, 0, ease(span(t, 0, 7.5)))
+  earth.updateMatrixWorld()
+  const world = target.clone().applyMatrix4(earth.matrixWorld)
+  const dir = world.clone().normalize()
+
+  // Distance from the surface: 4.2 radii far away -> skimming the sea at ~0.01.
+  const k = ease(span(t, 4.0, 10.2))
+  const dist = lerp(3.6, 0.012, Math.pow(k, 0.55))
+  const tilt = lerp(0.0, 0.5, ease(span(t, 7.0, 10.2)))
+  const side = new THREE.Vector3(0, 1, 0).cross(dir).normalize()
+  const pos = dir.clone().multiplyScalar(1 + dist).add(new THREE.Vector3(0, -1, 0).multiplyScalar(tilt * dist * 0.6))
+    .add(side.multiplyScalar(lerp(0.9, 0, ease(span(t, 0, 7))) * dist * 0.3))
+  camera.position.copy(pos)
+  camera.up.set(0, 1, 0)
+  camera.lookAt(world)
+  camera.near = Math.max(0.0005, dist * 0.05)
+  camera.updateProjectionMatrix()
+  sun.position.copy(dir.clone().multiplyScalar(5).add(new THREE.Vector3(2.5, 2, 3)))
+  // Sun a little to the side of the camera, so the Pacific is in daylight with a glint.
+  const sunWorld = camera.position.clone().normalize().applyAxisAngle(new THREE.Vector3(0, 1, 0), 0.95)
+    .add(new THREE.Vector3(0, 0.25, 0)).normalize()
+  camera.updateMatrixWorld()
+  sunView.copy(sunWorld).transformDirection(camera.matrixWorldInverse)
+  atmo.visible = dist > 0.05
+
+  // From ~8.4 s the view becomes the sea surface itself, descending and tilting down before the plunge.
+  const sea = span(t, 8.4, 9.1)
+  let sc = scene, cam = camera
+  if (sea > 0) {
+    oMat.uniforms.t.value = t
+    const h = lerp(140, 6, ease(span(t, 8.4, 9.95)))
+    const pitch = lerp(-0.25, -1.35, ease(span(t, 8.6, 9.95)))
+    oCam.position.set(0, h, 400 - t * 30)
+    oCam.rotation.set(pitch, 0, 0)
+    oCam.updateMatrixWorld()
+    oMat.uniforms.camPos.value.copy(oCam.position)
+    if (sea >= 1) { sc = oScene; cam = oCam }
+  }
+
+  return composite(sc, cam, (ctx, W, H) => {
+    if (sea > 0 && sea < 1) {
+      // Cross-fade: render the sea into the overlay over the globe through a soft white haze.
+      stage.renderer.render(oScene, oCam)
+      ctx.globalAlpha = sea
+      ctx.drawImage(stage.gl, 0, 0)
+      ctx.globalAlpha = 1
+      fade(ctx, W, H, Math.sin(sea * Math.PI) * 0.45, '210,225,240')
+    }
+    // Marker on the trench, and the location label.
+    const p = world.clone().project(camera)
+    const x = (p.x + 1) / 2 * W, y = (1 - p.y) / 2 * H
+    const mk = span(t, 5.0, 5.8) * (1 - span(t, 8.0, 8.5))
+    if (mk > 0) {
+      for (let i = 0; i < 3; i++) {
+        const ph = ((t * 0.9 + i / 3) % 1)
+        ctx.strokeStyle = `rgba(255,70,60,${mk * (1 - ph)})`
+        ctx.lineWidth = 6
+        ctx.beginPath(); ctx.arc(x, y, 20 + ph * 140, 0, Math.PI * 2); ctx.stroke()
+      }
+      ctx.fillStyle = `rgba(255,70,60,${mk})`
+      ctx.beginPath(); ctx.arc(x, y, 14, 0, Math.PI * 2); ctx.fill()
+      text(ctx, 'PACIFIC OCEAN', x + 70, y - 70, { size: 62, align: 'left', alpha: mk, spacing: 10 })
+      text(ctx, '11.35° N   142.2° E', x + 70, y + 2, { size: 40, weight: 400, align: 'left', alpha: mk * 0.85, color: '#9fd8ff', spacing: 4 })
+    }
+    // Plunge: the sea surface rushes up, a flash of bubbles, then blue silence.
+    const plunge = span(t, 9.9, 10.5)
+    if (plunge > 0) {
+      const g = ctx.createLinearGradient(0, 0, 0, H)
+      g.addColorStop(0, `rgba(30,120,170,${plunge})`)
+      g.addColorStop(1, `rgba(2,22,48,${plunge})`)
+      ctx.fillStyle = g
+      ctx.fillRect(0, 0, W, H)
+    }
+    const bub = span(t, 10.0, 12.0)
+    if (bub > 0 && bub < 1) {
+      const r = rng(5)
+      for (let i = 0; i < 420; i++) {
+        const bx = r() * W, speed = 0.6 + r() * 1.6, sz = 6 + r() * 38
+        const by = H * (1.1 - ((bub * speed * 1.6 + r()) % 1.3))
+        ctx.strokeStyle = `rgba(220,240,255,${0.55 * (1 - bub)})`
+        ctx.lineWidth = 3
+        ctx.beginPath(); ctx.arc(bx + Math.sin(t * 3 + i) * 12, by, sz, 0, Math.PI * 2); ctx.stroke()
+      }
+      // God rays from the surface.
+      ctx.globalCompositeOperation = 'lighter'
+      for (let i = 0; i < 9; i++) {
+        const rx = W * (0.1 + i * 0.1) + Math.sin(t + i) * 60
+        const gr = ctx.createLinearGradient(rx, 0, rx + 200, H)
+        gr.addColorStop(0, `rgba(160,220,255,${0.13 * (1 - bub * 0.5)})`)
+        gr.addColorStop(1, 'rgba(160,220,255,0)')
+        ctx.fillStyle = gr
+        ctx.beginPath(); ctx.moveTo(rx - 40, 0); ctx.lineTo(rx + 60, 0); ctx.lineTo(rx + 420, H); ctx.lineTo(rx + 120, H); ctx.fill()
+      }
+      ctx.globalCompositeOperation = 'source-over'
+    }
+    fade(ctx, W, H, span(t, 10.6, 12.0) * 0.55, '0,10,25')
+    vignette(ctx, W, H, 0.5)
+    grain(ctx, W, H, t, 0.035)
+    fade(ctx, W, H, 1 - span(t, 0, 0.8))
+  })
+}
+</script>

@@ -1,0 +1,194 @@
+<!doctype html><meta charset="utf-8"><body style="margin:0;background:#000">
+<script type="module">
+import { THREE, createStage, composite, clamp, lerp, smooth, ease, span, rng, text, vignette, grain, fade, makeSub, makeBeams, makeSnow, dotTexture } from './common.js'
+
+// Scene 3 (32 s): the descent. Depth counter, pressure and temperature; callouts at 100, 1,000, 4,000, 8,000 and
+// 10,900 m; the light dies; at the end the sub settles above the floor of Challenger Deep and the camera pulls away.
+const KEYS = [[0, 0], [3.5, 100], [9, 1000], [15.5, 4000], [22, 8000], [27.5, 10900], [30.5, 10930], [32, 10930]]
+const depthAt = (t) => {
+  for (let i = 0; i < KEYS.length - 1; i++) {
+    const [t0, d0] = KEYS[i], [t1, d1] = KEYS[i + 1]
+    if (t <= t1) return lerp(d0, d1, i === 0 ? span(t, t0, t1) ** 1.3 : smooth(span(t, t0, t1)) * 0.35 + span(t, t0, t1) * 0.65)
+  }
+  return KEYS[KEYS.length - 1][1]
+}
+const CALLOUTS = [
+  { at: 100, t: 3.5, title: '100 m', sub: 'Sunlight begins to fade' },
+  { at: 1000, t: 9, title: '1,000 m', sub: 'Complete darkness' },
+  { at: 4000, t: 15.5, title: '4,000 m', sub: 'Crushing pressure: about 400 atmospheres' },
+  { at: 8000, t: 22, title: '8,000 m', sub: 'An alien world' },
+  { at: 10900, t: 27.5, title: '10,900 m', sub: 'Challenger Deep' },
+]
+const BOTTOM = 10935
+let scene, camera, sub, snow, floor, sunLight, amb, rimLight, glowPts, camLight
+
+window.setup = async (W, H) => {
+  const gpu = await createStage(W, H)
+  scene = new THREE.Scene()
+  scene.fog = new THREE.FogExp2(0x0a4a6e, 0.012)
+  scene.background = new THREE.Color(0x0a4a6e)
+  camera = new THREE.PerspectiveCamera(42, W / H, 0.1, 2000)
+
+  sub = makeSub()
+  makeBeams(sub)
+  scene.add(sub)
+  snow = makeSnow(9000, 90, 3, 0.16)
+  scene.add(snow)
+
+  // Faint living sparks (bioluminescence) that appear in the dark zone.
+  const r = rng(9), n = 500, p = new Float32Array(n * 3), c = new Float32Array(n * 3)
+  for (let i = 0; i < n; i++) {
+    p.set([(r() - 0.5) * 160, (r() - 0.5) * 160, (r() - 0.5) * 160 - 30], i * 3)
+    const k = r(); c.set(k < 0.6 ? [0.3, 0.9, 1.0] : k < 0.85 ? [0.4, 1.0, 0.6] : [0.7, 0.5, 1.0], i * 3)
+  }
+  const gg = new THREE.BufferGeometry()
+  gg.setAttribute('position', new THREE.BufferAttribute(p, 3))
+  gg.setAttribute('color', new THREE.BufferAttribute(c, 3))
+  glowPts = new THREE.Points(gg, new THREE.PointsMaterial({ size: 1.1, map: dotTexture(), vertexColors: true, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false }))
+  scene.add(glowPts)
+
+  // The floor of Challenger Deep: soft sediment with gentle relief.
+  const fg = new THREE.PlaneGeometry(600, 600, 300, 300)
+  fg.rotateX(-Math.PI / 2)
+  const fp = fg.attributes.position, fr = rng(4)
+  const bumps = Array.from({ length: 40 }, () => [(fr() - 0.5) * 300, (fr() - 0.5) * 300, 2 + fr() * 10, fr() * 1.6])
+  for (let i = 0; i < fp.count; i++) {
+    const x = fp.getX(i), z = fp.getZ(i)
+    let y = Math.sin(x * 0.05) * 0.6 + Math.cos(z * 0.07 + x * 0.02) * 0.5
+    for (const [bx, bz, br, bh] of bumps) y += bh * Math.exp(-((x - bx) ** 2 + (z - bz) ** 2) / (br * br))
+    fp.setY(i, y)
+  }
+  fg.computeVertexNormals()
+  floor = new THREE.Mesh(fg, new THREE.MeshStandardMaterial({ color: 0x7d7564, roughness: 1, metalness: 0 }))
+  scene.add(floor)
+
+  sunLight = new THREE.DirectionalLight(0x9fd8ff, 2.5)
+  sunLight.position.set(10, 50, 10)
+  amb = new THREE.AmbientLight(0x2a6f96, 1.2)
+  rimLight = new THREE.PointLight(0x4fa8ff, 0, 60, 1.5)
+  rimLight.position.set(-8, 6, -8)
+  // Soft fill travelling with the camera, so the hull reads in the dark (as a film crew's light would).
+  camLight = new THREE.PointLight(0x7fb0d8, 60, 80, 1.6)
+  scene.add(sunLight, amb, rimLight, camLight)
+  return gpu
+}
+
+window.frame = async (t) => {
+  const depth = depthAt(t)
+  const light = clamp(1 - Math.log10(1 + depth) / Math.log10(1 + 900))      // 1 at surface -> 0 by ~900 m
+  const water = new THREE.Color().setRGB(lerp(0.0, 0.04, light), lerp(0.004, 0.29, light ** 0.9), lerp(0.012, 0.43, light ** 0.8))
+  scene.background = water
+  scene.fog.color.copy(water)
+  scene.fog.density = lerp(0.03, 0.012, light) * lerp(1, 0.28, ease(span(t, 28.4, 31)))
+  sunLight.intensity = 2.5 * light
+  amb.intensity = lerp(0.05, 1.2, light)
+  rimLight.intensity = t > 6 ? 40 : 0
+
+  // Sub lights switch on as the light fails (~600 m) with a flicker.
+  const on = span(t, 6.8, 7.4)
+  const flick = on > 0 && on < 1 ? (Math.sin(t * 90) > 0 ? 1 : 0.2) : on
+  sub.userData.setLights(flick * lerp(1, 0.16, span(t, 27, 29.5)))
+  sub.userData.beamMat.uniforms.uStrength.value = 0.2 * flick
+  sub.rotation.set(Math.sin(t * 0.5) * 0.03, -0.35 + Math.sin(t * 0.21) * 0.06, Math.sin(t * 0.37) * 0.025)
+  sub.position.y = Math.sin(t * 0.8) * 0.15
+
+  // Descending: the water (snow) rises past; speed follows the depth curve.
+  const speed = (depthAt(t + 0.05) - depthAt(t)) / 0.05
+  snow.userData.update(t, 0, new THREE.Vector3())
+  {
+    // Integrate a visible "rise" offset from depth, capped so fast stretches stay readable.
+    const pos = snow.geometry.attributes.position
+    const rise = Math.log10(1 + depth) * 55 + depth * 0.004
+    for (let i = 0; i < pos.count; i++) {
+      let y = pos.getY(i) + rise
+      y = ((y + 45) % 90 + 90) % 90 - 45
+      pos.setY(i, y)
+    }
+    pos.needsUpdate = true
+  }
+  snow.material.opacity = lerp(0.75, 0.35, light) * (1 - span(t, 29, 31) * 0.4)
+  glowPts.material.opacity = span(depth, 1200, 2200) * (1 - span(depth, 9500, 10800) * 0.6) * 0.95
+  glowPts.position.y = ((depth * 0.02) % 160) - 80
+
+  // Floor rises into view in the last metres.
+  floor.position.y = -(BOTTOM - depth) - 5.5
+  floor.visible = BOTTOM - depth < 400
+
+  // Camera: alongside, slowly circling; at the end it pulls up and away to show how small the sub is.
+  const orbit = -0.6 + t * 0.035
+  const pull = ease(span(t, 28.6, 32))
+  const dist = lerp(15, 70, pull)
+  camera.position.set(Math.sin(orbit) * dist, lerp(2.5, 30, pull), Math.cos(orbit) * dist)
+  camera.lookAt(0, lerp(0, -4, pull), 0)
+  camLight.position.copy(camera.position).add(new THREE.Vector3(0, 3, 0))
+  camLight.intensity = lerp(70, 20, pull)
+  sub.userData.down.intensity = 90 * span(t, 26.5, 28)
+
+  return composite(scene, camera, (ctx, W, H) => {
+    const S = W / 3840
+    // Sun rays from above while there is light.
+    if (light > 0.05) {
+      ctx.globalCompositeOperation = 'lighter'
+      for (let i = 0; i < 10; i++) {
+        const rx = W * (0.05 + i * 0.1) + Math.sin(t * 0.4 + i * 1.7) * 80 * S
+        const gr = ctx.createLinearGradient(rx, 0, rx + 300 * S, H)
+        gr.addColorStop(0, `rgba(150,215,255,${0.12 * light})`)
+        gr.addColorStop(1, 'rgba(150,215,255,0)')
+        ctx.fillStyle = gr
+        ctx.beginPath(); ctx.moveTo(rx - 50 * S, 0); ctx.lineTo(rx + 70 * S, 0); ctx.lineTo(rx + 560 * S, H); ctx.lineTo(rx + 200 * S, H); ctx.fill()
+      }
+      ctx.globalCompositeOperation = 'source-over'
+    }
+    vignette(ctx, W, H, 0.7)
+
+    // HUD: depth gauge on the left.
+    const hud = span(t, 1.0, 2.0) * (1 - span(t, 30.8, 31.8))
+    if (hud > 0) {
+      const gx = 200 * S, gy0 = 330 * S, gy1 = H - 330 * S
+      ctx.globalAlpha = hud
+      ctx.strokeStyle = 'rgba(160,220,255,0.5)'; ctx.lineWidth = 4 * S
+      ctx.beginPath(); ctx.moveTo(gx, gy0); ctx.lineTo(gx, gy1); ctx.stroke()
+      const yOf = (d) => lerp(gy0, gy1, Math.log10(1 + d) / Math.log10(1 + 11000))
+      for (const c of CALLOUTS) {
+        const y = yOf(c.at), passed = depth >= c.at - 1
+        ctx.strokeStyle = passed ? 'rgba(120,220,255,0.95)' : 'rgba(160,220,255,0.4)'
+        ctx.beginPath(); ctx.moveTo(gx - 22 * S, y); ctx.lineTo(gx + 22 * S, y); ctx.stroke()
+        text(ctx, c.title, gx + 46 * S, y, { size: 42 * S, weight: 500, align: 'left', alpha: hud * (passed ? 1 : 0.5), color: passed ? '#bfeaff' : '#7fa7bd' })
+      }
+      const y = yOf(depth)
+      ctx.fillStyle = '#4fd6ff'
+      ctx.beginPath(); ctx.moveTo(gx - 40 * S, y); ctx.lineTo(gx - 10 * S, y - 16 * S); ctx.lineTo(gx - 10 * S, y + 16 * S); ctx.fill()
+      ctx.globalAlpha = 1
+
+      // Readouts, top right.
+      const fmt = (n) => Math.round(n).toLocaleString('en-US')
+      const atm = 1 + depth / 10.08
+      const temp = depth < 200 ? lerp(28, 18, depth / 200) : depth < 1000 ? lerp(18, 4, (depth - 200) / 800) : lerp(4, 1.5, Math.min(1, (depth - 1000) / 9900))
+      const x = W - 200 * S
+      text(ctx, 'DEPTH', x, 250 * S, { size: 36 * S, weight: 500, align: 'right', alpha: hud * 0.8, color: '#9fd8ff', spacing: 10 * S })
+      text(ctx, `${fmt(depth)} m`, x, 350 * S, { size: 130 * S, weight: 700, align: 'right', alpha: hud, color: '#ffffff' })
+      text(ctx, 'PRESSURE', x, 480 * S, { size: 32 * S, weight: 500, align: 'right', alpha: hud * 0.8, color: '#9fd8ff', spacing: 10 * S })
+      text(ctx, `${fmt(atm)} atm`, x, 548 * S, { size: 70 * S, weight: 600, align: 'right', alpha: hud, color: atm > 300 ? '#ffb4a8' : '#ffffff' })
+      text(ctx, 'WATER TEMP', x, 650 * S, { size: 32 * S, weight: 500, align: 'right', alpha: hud * 0.8, color: '#9fd8ff', spacing: 10 * S })
+      text(ctx, `${temp.toFixed(1)} °C`, x, 712 * S, { size: 62 * S, weight: 600, align: 'right', alpha: hud, color: '#ffffff' })
+      text(ctx, 'SUNLIGHT', x, 810 * S, { size: 32 * S, weight: 500, align: 'right', alpha: hud * 0.8, color: '#9fd8ff', spacing: 10 * S })
+      text(ctx, `${Math.max(0, Math.round(100 * Math.exp(-depth / 45)))} %`, x, 872 * S, { size: 62 * S, weight: 600, align: 'right', alpha: hud, color: '#ffffff' })
+    }
+
+    // Callout card when passing each marker.
+    for (const c of CALLOUTS) {
+      const a = span(t, c.t - 0.2, c.t + 0.4) * (1 - span(t, c.t + 2.8, c.t + 3.4))
+      if (a <= 0) continue
+      const y = H * 0.8, slide = (1 - ease(span(t, c.t - 0.2, c.t + 0.5))) * 60 * S
+      ctx.globalAlpha = a
+      ctx.fillStyle = 'rgba(79,214,255,0.95)'
+      ctx.fillRect(W / 2 - 4 * S, y - 120 * S + slide, 8 * S, 90 * S)
+      ctx.globalAlpha = 1
+      text(ctx, c.title, W / 2, y + 20 * S + slide, { size: 120 * S, alpha: a, spacing: 8 * S })
+      text(ctx, c.sub.toUpperCase(), W / 2, y + 130 * S + slide, { size: 52 * S, weight: 500, alpha: a, color: '#bfeaff', spacing: 10 * S })
+    }
+    grain(ctx, W, H, t, 0.04)
+    fade(ctx, W, H, 1 - span(t, 0, 0.8), '0,0,0')
+  })
+}
+</script>
