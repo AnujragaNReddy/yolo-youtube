@@ -1,0 +1,68 @@
+<!doctype html>
+<meta charset="utf-8">
+<style>
+  html, body { margin: 0; background: #000; }
+  text { font-family: Bahnschrift, "Segoe UI", sans-serif; }
+</style>
+<body>
+<!-- 2560x1440 channel banner. Safe area for every device: the centred 1546x423 box (x 507-2053, y 508-931). -->
+<svg id="banner" width="2560" height="1440" viewBox="0 0 2560 1440" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="50%" r="75%">
+      <stop offset="0" stop-color="#0d2447"/><stop offset="0.45" stop-color="#06122a"/><stop offset="1" stop-color="#010309"/>
+    </radialGradient>
+    <linearGradient id="ring" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#5fd4ff"/><stop offset="0.5" stop-color="#8a7dff"/><stop offset="1" stop-color="#ffb84d"/>
+    </linearGradient>
+    <linearGradient id="aio" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#5fd4ff"/><stop offset="1" stop-color="#ffb84d"/>
+    </linearGradient>
+    <radialGradient id="nebula" cx="50%" cy="50%" r="50%">
+      <stop offset="0" stop-color="#3b2a8a" stop-opacity="0.55"/><stop offset="1" stop-color="#3b2a8a" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="nebula2" cx="50%" cy="50%" r="50%">
+      <stop offset="0" stop-color="#0d6c8f" stop-opacity="0.5"/><stop offset="1" stop-color="#0d6c8f" stop-opacity="0"/>
+    </radialGradient>
+    <filter id="glow" x="-40%" y="-40%" width="180%" height="180%">
+      <feGaussianBlur stdDeviation="16" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+    <filter id="soft"><feGaussianBlur stdDeviation="60"/></filter>
+  </defs>
+
+  <rect width="2560" height="1440" fill="url(#bg)"/>
+  <ellipse cx="2050" cy="560" rx="700" ry="380" fill="url(#nebula)" filter="url(#soft)"/>
+  <ellipse cx="480" cy="900" rx="720" ry="360" fill="url(#nebula2)" filter="url(#soft)"/>
+  <g id="stars" fill="#fff"></g>
+
+  <!-- Earth's limb rising at the bottom (only on wide/TV crops). -->
+  <ellipse cx="1280" cy="2350" rx="1900" ry="1050" fill="#06213f"/>
+  <ellipse cx="1280" cy="2350" rx="1900" ry="1050" fill="none" stroke="#5fd4ff" stroke-width="6" opacity="0.6" filter="url(#glow)"/>
+
+  <!-- The logo mark: a black hole with its accretion ring, left of centre inside the safe area. -->
+  <g transform="translate(745 720)">
+    <ellipse cx="0" cy="0" rx="212" ry="60" fill="none" stroke="url(#ring)" stroke-width="16" transform="rotate(-18)" filter="url(#glow)"/>
+    <circle r="138" fill="#000"/>
+    <circle r="140" fill="none" stroke="url(#ring)" stroke-width="10" filter="url(#glow)"/>
+    <text x="0" y="35" text-anchor="middle" font-size="96" font-weight="700" fill="#fff" letter-spacing="5">AIO</text>
+  </g>
+
+  <!-- Wordmark and tagline. -->
+  <text x="1010" y="690" font-size="176" font-weight="700" fill="#ffffff" letter-spacing="8">YOLO</text>
+  <text x="1545" y="690" font-size="176" font-weight="700" fill="url(#aio)" letter-spacing="24">AIO</text>
+  <text x="1016" y="775" font-size="49" font-weight="400" fill="#d6ecff" letter-spacing="3">Big questions, explained in stunning 4K</text>
+  <text x="1018" y="850" font-size="34" font-weight="600" fill="#5fd4ff" letter-spacing="10">SPACE · SCIENCE · AI · THE FUTURE</text>
+  <!-- Upload rhythm, outside the phone crop but visible on desktop/TV. -->
+  <text x="2330" y="1150" text-anchor="end" font-size="40" font-weight="600" fill="#ffffff" opacity="0.85" letter-spacing="6">NEW EXPLAINERS &amp; SHORTS EVERY WEEK</text>
+</svg>
+<script>
+  // Deterministic starfield.
+  let s = 7; const r = () => ((s = (s * 16807) % 2147483647) - 1) / 2147483646
+  const g = document.getElementById('stars')
+  for (let i = 0; i < 700; i++) {
+    const c = document.createElementNS('http://www.w3.org/2000/svg', 'circle')
+    c.setAttribute('cx', r() * 2560); c.setAttribute('cy', r() * 1440)
+    c.setAttribute('r', (r() ** 3) * 3 + 0.6); c.setAttribute('opacity', 0.25 + r() * 0.7)
+    g.appendChild(c)
+  }
+</script>
+</body>
