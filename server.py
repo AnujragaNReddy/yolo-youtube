@@ -146,12 +146,15 @@ def _worker() -> None:
             log("Done")
         except Exception as e:
             msg = youtube.error_text(e)
-            if auto and ("quota" in msg.lower() or "upload limit" in msg.lower()):
+            transient = ("quota", "upload limit", "unable to find the server", "timed out", "connection", "temporarily")
+            if auto and any(k in msg.lower() for k in transient):
                 # Out of YouTube's daily allowance: wait and try again later instead of failing.
                 state["phase"] = "waiting"
-                state["retry_after"] = time.time() + 3600
-                state["error"] = msg + " Retrying automatically every hour."
-                log("Waiting for YouTube's daily quota to reset; will retry in an hour")
+                # Full videos retry every 10 minutes, Shorts hourly, so a long video gets the first free slot.
+                wait = 3600 if name.startswith("Short-") else 600
+                state["retry_after"] = time.time() + wait
+                state["error"] = msg + f" Retrying automatically every {wait // 60} minutes."
+                log(f"Waiting for YouTube's limit to reset; will retry in {wait // 60} minutes")
             else:
                 state["phase"] = "failed"
                 state["error"] = msg

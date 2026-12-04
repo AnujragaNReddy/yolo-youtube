@@ -1,0 +1,186 @@
+[
+ {
+  "actor": "Robert Downey Jr.",
+  "role": "Doctor Doom",
+  "file": "Robert_Downey_Jr.jpg",
+  "licence": "CC BY-SA 4.0",
+  "author": "PhilipRomano",
+  "source": "https://commons.wikimedia.org/wiki/File:RobertDowneyJr-byPhilipRomano7_%28cropped%29.jpg"
+ },
+ {
+  "actor": "Chris Evans",
+  "role": "Steve Rogers",
+  "file": "Chris_Evans.jpg",
+  "licence": "CC BY-SA 4.0",
+  "author": "Sara Komatsu",
+  "source": "https://commons.wikimedia.org/wiki/File:Chris_Evans_at_the_2025_Toronto_International_Film_Festival_%28cropped%29.jpg"
+ },
+ {
+  "actor": "Chris Hemsworth",
+  "role": "Thor",
+  "file": "Chris_Hemsworth.jpg",
+  "licence": "CC BY 4.0",
+  "author": "Kevin Paul",
+  "source": "https://commons.wikimedia.org/wiki/File:Chris_Hemsworth_-_Crime_101.jpg"
+ },
+ {
+  "actor": "Pedro Pascal",
+  "role": "Reed Richards",
+  "file": "Pedro_Pascal.jpg",
+  "licence": "CC BY-SA 4.0",
+  "author": "Bryan Berlin",
+  "source": "https://commons.wikimedia.org/wiki/File:Pedro_Pascal_at_the_2026_New_York_Film_Festival-042.jpg"
+ },
+ {
+  "actor": "Vanessa Kirby",
+  "role": "Sue Storm",
+  "file": "Vanessa_Kirby.jpg",
+  "licence": "CC BY-SA 4.0",
+  "author": "Jay Dixit",
+  "source": "https://commons.wikimedia.org/wiki/File:Vanessa_Kirby_at_the_2024_Toronto_International_Film_Festival_08_%28Cropped%29.jpg"
+ },
+ {
+  "actor": "Joseph Quinn",
+  "role": "Johnny Storm",
+  "file": "Joseph_Quinn.jpg",
+  "licence": "CC BY-SA 3.0",
+  "author": "Gage Skidmore",
+  "source": "https://commons.wikimedia.org/wiki/File:Joseph_Quinn_by_Gage_Skidmore.jpg"
+ },
+ {
+  "actor": "Ebon Moss-Bachrach",
+  "role": "Ben Grimm",
+  "file": "Ebon_Moss_Bachrach.jpg",
+  "licence": "CC BY-SA 4.0",
+  "author": "Amy Hecht",
+  "source": "https://commons.wikimedia.org/wiki/File:Ebon_Moss-Bachrach_at_the_2026_New_York_Film_Festival_%282%29_%28cropped%29.jpg"
+ },
+ {
+  "actor": "Anthony Mackie",
+  "role": "Captain America (Sam Wilson)",
+  "file": "Anthony_Mackie.jpg",
+  "licence": "CC BY 4.0",
+  "author": "Quejaytee",
+  "source": "https://commons.wikimedia.org/wiki/File:Anthony_Mackie_on_the_Green_Carpet_at_the_2025_Zurich_Film_Festival_03_%28cropped%29.jpg"
+ },
+ {
+  "actor": "Florence Pugh",
+  "role": "Yelena Belova",
+  "file": "Florence_Pugh.jpg",
+  "licence": "CC BY-SA 4.0",
+  "author": "Marlene Landu",
+  "source": "https://commons.wikimedia.org/wiki/File:Florence_Pugh_2026.jpg"
+ },
+ {
+  "actor": "Sebastian Stan",
+  "role": "Bucky Barnes",
+  "file": "Sebastian_Stan.jpg",
+  "licence": "CC BY-SA 4.0",
+  "author": "Harald Krichel",
+  "source": "https://commons.wikimedia.org/wiki/File:Sebastian_Stan-64526.jpg"
+ },
+ {
+  "actor": "Tom Hiddleston",
+  "role": "Loki",
+  "file": "Tom_Hiddleston.jpg",
+  "licence": "CC BY-SA 4.0",
+  "author": "Kevin Payravi",
+  "source": "https://commons.wikimedia.org/wiki/File:Tom_Hiddleston_at_the_2024_Toronto_International_Film_Festival_%28cropped%29.jpg"
+ },
+ {
+  "actor": "Letitia Wright",
+  "role": "Black Panther (Shuri)",
+  "file": "Letitia_Wright.jpg",
+  "licence": "CC BY-SA 4.0",
+  "author": "Duk3L1xon",
+  "source": "https://commons.wikimedia.org/wiki/File:Letitia_Wright_at_2025_SXSW_London_%28cropped%29.jpg"
+ },
+ {
+  "actor": "Paul Rudd",
+  "role": "Ant-Man",
+  "file": "Paul_Rudd.jpg",
+  "licence": "CC BY-SA 2.0",
+  "author": "Gage Skidmore",
+  "source": "https://commons.wikimedia.org/wiki/File:Paul_Rudd_at_a_presser_%28cropped%29.jpg"
+ },
+ {
+  "actor": "Lewis Pullman",
+  "role": "Sentry",
+  "file": "Lewis_Pullman.jpg",
+  "licence": "CC BY 4.0",
+  "author": "Kevin Paul",
+  "source": "https://commons.wikimedia.org/wiki/File:Lewis_Pullman_at_San_Diego_Comic_Con_2026-2.jpg"
+ },
+ {
+  "actor": "Patrick Stewart",
+  "role": "Professor X",
+  "file": "Patrick_Stewart.jpg",
+  "licence": "CC BY-SA 2.0",
+  "author": "Kingkongphoto &amp; www.celebrity-photos.com from Laurel  Maryland, USA",
+  "source": "https://commons.wikimedia.org/wiki/File:Patrick_Stewart_1999_%28retouch%29.jpg"
+ },
+ {
+  "actor": "Ian McKellen",
+  "role": "Magneto",
+  "file": "Ian_McKellen.jpg",
+  "licence": "CC BY-SA 2.0",
+  "author": "Gage Skidmore",
+  "source": "https://commons.wikimedia.org/wiki/File:SDCC13_-_Ian_McKellen.jpg"
+ },
+ {
+  "actor": "James Marsden",
+  "role": "Cyclops",
+  "file": "James_Marsden.jpg",
+  "licence": "CC BY-SA 3.0",
+  "author": "Gage Skidmore",
+  "source": "https://commons.wikimedia.org/wiki/File:James_Marsden_by_Gage_Skidmore.jpg"
+ },
+ {
+  "actor": "Channing Tatum",
+  "role": "Gambit",
+  "file": "Channing_Tatum.jpg",
+  "licence": "CC BY-SA 4.0",
+  "author": "Harald Krichel",
+  "source": "https://commons.wikimedia.org/wiki/File:Channing_Tatum_at_the_2026_Berlin_International_Film_Festival-69843.jpg"
+ },
+ {
+  "actor": "Elizabeth Olsen",
+  "role": "Scarlet Witch",
+  "file": "Elizabeth_Olsen.jpg",
+  "licence": "CC BY 4.0",
+  "author": "JoshPopov",
+  "source": "https://commons.wikimedia.org/wiki/File:ElizabethOlsen-TIFF2025-02_%28cropped%29.png"
+ },
+ {
+  "actor": "Simu Liu",
+  "role": "Shang-Chi",
+  "file": "Simu_Liu.jpg",
+  "licence": "CC BY-SA 3.0",
+  "author": "Gage Skidmore",
+  "source": "https://commons.wikimedia.org/wiki/File:Simu_Liu_by_Gage_Skidmore_2.jpg"
+ },
+ {
+  "actor": "Hayley Atwell",
+  "role": "Peggy Carter",
+  "file": "Hayley_Atwell.jpg",
+  "licence": "CC BY-SA 4.0",
+  "author": "Harald Krichel",
+  "source": "https://commons.wikimedia.org/wiki/File:Hayley_Atwell_2025_%28crop%29.jpg"
+ },
+ {
+  "actor": "David Harbour",
+  "role": "Red Guardian",
+  "file": "David_Harbour.jpg",
+  "licence": "CC BY 3.0",
+  "author": "PelucheEn ElEstuche",
+  "source": "https://commons.wikimedia.org/wiki/File:David_Harbour_2025.jpg"
+ },
+ {
+  "actor": "Kelsey Grammer",
+  "role": "Beast",
+  "file": "Kelsey_Grammer.jpg",
+  "licence": "CC0",
+  "author": "Exchanges Photos",
+  "source": "https://commons.wikimedia.org/wiki/File:Kelsey_Grammer_Young_Washington_Film_Screening_2026_%28cropped%29.jpg"
+ }
+]

@@ -1,0 +1,514 @@
+<!doctype html><meta charset="utf-8"><body style="margin:0;background:#000">
+<script>
+// "Avengers: Doomsday - the story we can predict". Original motion graphics only: no Marvel footage or art.
+// Cast photos are freely licensed (Wikimedia Commons) and credited on screen and in the description.
+let W, H, S, ctx, out, TL, IMG = {}, CRED = {}
+const EM = '#35e08a', EM2 = '#9bffcf', GOLD = '#ffc861', STEEL = '#aeb9c4', RED = '#ff5d5d'
+const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x))
+const lerp = (a, b, t) => a + (b - a) * t
+const ease = (t) => { t = clamp(t); return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2 }
+const back = (t) => { t = clamp(t); const c = 1.6; return 1 + (c + 1) * Math.pow(t - 1, 3) + c * Math.pow(t - 1, 2) }
+const span = (t, a, b) => clamp((t - a) / (b - a))
+function rng(seed) { return () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646 }
+
+// ---------------------------------------------------------------- timing helpers
+const sec = (id) => TL.sections.find((s) => s.id === id)
+const norm = (s) => s.toLowerCase().replace(/[^a-z0-9]/g, '')
+function cue(id, phrase, fallback = 0) {
+  // Absolute time the phrase starts being spoken in section `id`.
+  const s = sec(id), want = phrase.split(/\s+/).map(norm)
+  for (let i = 0; i + want.length <= s.words.length; i++) {
+    if (want.every((w, k) => norm(s.words[i + k].w) === w)) return s.words[i].a
+  }
+  console.warn('cue not found', id, phrase)
+  return s.start + fallback
+}
+const appear = (t, at, d = 0.45) => ease(span(t, at, at + d))
+
+// ---------------------------------------------------------------- drawing helpers
+function text(str, x, y, { size = 60, weight = 700, color = '#fff', alpha = 1, align = 'center', spacing = 0, glow = 0, font = 'Bahnschrift, "Segoe UI", sans-serif', base = 'middle', maxW } = {}) {
+  if (alpha <= 0.002) return
+  ctx.save()
+  ctx.globalAlpha = clamp(alpha)
+  ctx.font = `${weight} ${size * S}px ${font}`
+  ctx.textAlign = align; ctx.textBaseline = base
+  ctx.letterSpacing = `${spacing * S}px`
+  if (glow) { ctx.shadowColor = color; ctx.shadowBlur = glow * S } else { ctx.shadowColor = 'rgba(0,0,0,0.8)'; ctx.shadowBlur = size * 0.2 * S; ctx.shadowOffsetY = size * 0.04 * S }
+  ctx.fillStyle = color
+  ctx.fillText(str, x * S, y * S, maxW ? maxW * S : undefined)
+  ctx.restore()
+}
+function wrap(str, size, maxW) {
+  ctx.save(); ctx.font = `700 ${size * S}px Bahnschrift, sans-serif`
+  const words = str.split(' '), lines = ['']
+  for (const w of words) {
+    const tryLine = lines[lines.length - 1] ? lines[lines.length - 1] + ' ' + w : w
+    if (ctx.measureText(tryLine).width / S > maxW && lines[lines.length - 1]) lines.push(w)
+    else lines[lines.length - 1] = tryLine
+  }
+  ctx.restore(); return lines
+}
+function rrect(x, y, w, h, r) {
+  ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r)
+  ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath()
+}
+// A photo card: rounded image with slow push-in, name and role, and the licence credit in small type.
+function card(key, x, y, w, h, { name, role, alpha = 1, tint = 0, t = 0, border = EM, zoom = 1.06 } = {}) {
+  const img = IMG[key]; if (!img || alpha <= 0.002) return
+  ctx.save()
+  ctx.globalAlpha = clamp(alpha)
+  const X = x * S, Y = y * S, Wd = w * S, Hd = h * S
+  ctx.shadowColor = 'rgba(0,0,0,0.6)'; ctx.shadowBlur = 40 * S
+  rrect(X, Y, Wd, Hd, 22 * S); ctx.fillStyle = '#000'; ctx.fill()
+  ctx.shadowBlur = 0
+  ctx.save(); rrect(X, Y, Wd, Hd, 22 * S); ctx.clip()
+  const z = lerp(1.0, zoom, (t % 12) / 12)
+  const sc = Math.max(Wd / img.width, Hd / img.height) * z
+  const iw = img.width * sc, ih = img.height * sc
+  ctx.drawImage(img, X + (Wd - iw) / 2, Y + (Hd - ih) * 0.18, iw, ih)
+  if (tint) { ctx.fillStyle = `rgba(20,90,50,${0.45 * tint})`; ctx.globalCompositeOperation = 'color'; ctx.fillRect(X, Y, Wd, Hd); ctx.globalCompositeOperation = 'source-over' }
+  const g = ctx.createLinearGradient(0, Y + Hd * 0.55, 0, Y + Hd)
+  g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(0,0,0,0.88)')
+  ctx.fillStyle = g; ctx.fillRect(X, Y, Wd, Hd)
+  ctx.restore()
+  rrect(X, Y, Wd, Hd, 22 * S); ctx.lineWidth = 4 * S; ctx.strokeStyle = border; ctx.globalAlpha = clamp(alpha) * 0.9; ctx.stroke()
+  ctx.restore()
+  const c = CRED[key]
+  if (name) text(name, x + w / 2, y + h - (role ? 92 : 60), { size: Math.min(46, w / 9), alpha, maxW: w - 30 })
+  if (role) text(role.toUpperCase(), x + w / 2, y + h - 44, { size: Math.min(30, w / 13), weight: 600, color: EM2, alpha, spacing: 4, maxW: w - 30 })
+  if (c) text(`Photo: ${c.author} · ${c.licence}`, x + w - 12, y + 18, { size: 15, weight: 400, align: 'right', alpha: alpha * 0.75, maxW: w - 24 })
+}
+function head(key, x, y, r, { alpha = 1, ring = EM, label } = {}) {
+  const img = IMG[key]; if (!img || alpha <= 0.002) return
+  ctx.save(); ctx.globalAlpha = clamp(alpha)
+  ctx.beginPath(); ctx.arc(x * S, y * S, r * S, 0, Math.PI * 2); ctx.closePath()
+  ctx.save(); ctx.clip()
+  const sc = (2 * r * S) / Math.min(img.width, img.height * 0.75)
+  ctx.drawImage(img, x * S - img.width * sc / 2, y * S - r * S - img.height * sc * 0.06, img.width * sc, img.height * sc)
+  ctx.restore()
+  ctx.lineWidth = 5 * S; ctx.strokeStyle = ring; ctx.stroke()
+  ctx.restore()
+  if (label) text(label, x, y + r + 34, { size: 28, weight: 600, alpha, maxW: r * 2.6 })
+}
+function chip(str, x, y, { alpha = 1, color = EM, size = 40, align = 'left' } = {}) {
+  if (alpha <= 0.002) return
+  ctx.save(); ctx.font = `600 ${size * S}px Bahnschrift, sans-serif`; ctx.letterSpacing = `${3 * S}px`
+  const w = ctx.measureText(str).width / S + 56, h = size * 1.7
+  const x0 = align === 'center' ? x - w / 2 : align === 'right' ? x - w : x
+  const slide = (1 - alpha) * 40
+  ctx.globalAlpha = clamp(alpha)
+  rrect((x0 + slide) * S, (y - h / 2) * S, w * S, h * S, h / 2 * S)
+  ctx.fillStyle = 'rgba(6,20,14,0.82)'; ctx.fill(); ctx.lineWidth = 3 * S; ctx.strokeStyle = color; ctx.stroke()
+  ctx.restore()
+  text(str, x0 + slide + w / 2, y + 2, { size, weight: 600, color, alpha, spacing: 3 })
+}
+function bubble(x, y, r, { color = EM, alpha = 1, fill = 0.12, label, labelSize = 40 } = {}) {
+  if (alpha <= 0.002) return
+  ctx.save(); ctx.globalAlpha = clamp(alpha)
+  const g = ctx.createRadialGradient(x * S, y * S, r * 0.2 * S, x * S, y * S, r * S)
+  g.addColorStop(0, `rgba(255,255,255,${fill * 0.3})`); g.addColorStop(0.75, hexA(color, fill)); g.addColorStop(1, hexA(color, fill * 2.2))
+  ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x * S, y * S, r * S, 0, Math.PI * 2); ctx.fill()
+  ctx.lineWidth = 4 * S; ctx.strokeStyle = color; ctx.shadowColor = color; ctx.shadowBlur = 30 * S; ctx.stroke()
+  ctx.restore()
+  if (label) text(label, x, y - r - 40, { size: labelSize, color, alpha, spacing: 6, glow: 18 })
+}
+function hexA(hex, a) { const n = parseInt(hex.slice(1), 16); return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${a})` }
+function strike(x1, y, x2, p, color = RED) {
+  if (p <= 0) return
+  ctx.save(); ctx.strokeStyle = color; ctx.lineWidth = 10 * S; ctx.lineCap = 'round'
+  ctx.beginPath(); ctx.moveTo(x1 * S, y * S); ctx.lineTo(lerp(x1, x2, ease(p)) * S, y * S); ctx.stroke(); ctx.restore()
+}
+// A patchwork planet (Battleworld): a disc of irregular coloured shards that assemble.
+function patchwork(x, y, r, p, alpha = 1) {
+  if (alpha <= 0.002) return
+  const rr = rng(77), cols = ['#2e6b4f', '#5b4a8a', '#8a5a2b', '#2b5d8a', '#6b2e3f', '#3f7a2e', '#7a6a2e', '#2e7a76']
+  ctx.save(); ctx.globalAlpha = clamp(alpha)
+  ctx.beginPath(); ctx.arc(x * S, y * S, r * S, 0, Math.PI * 2); ctx.clip()
+  for (let i = 0; i < 46; i++) {
+    const a0 = rr() * Math.PI * 2, d0 = Math.sqrt(rr()) * r * 1.05, sz = r * (0.25 + rr() * 0.35)
+    const fly = (1 - ease(clamp(p * 1.4 - i / 70))) * r * 3
+    const cx = x + Math.cos(a0) * (d0 + fly), cy = y + Math.sin(a0) * (d0 + fly)
+    ctx.fillStyle = cols[i % cols.length]
+    ctx.beginPath()
+    for (let k = 0; k < 6; k++) { const ang = k / 6 * Math.PI * 2 + rr(); const rad = sz * (0.6 + rr() * 0.5); ctx[k ? 'lineTo' : 'moveTo']((cx + Math.cos(ang) * rad) * S, (cy + Math.sin(ang) * rad) * S) }
+    ctx.closePath(); ctx.fill(); ctx.strokeStyle = 'rgba(0,0,0,0.5)'; ctx.lineWidth = 3 * S; ctx.stroke()
+  }
+  const g = ctx.createRadialGradient((x - r * 0.35) * S, (y - r * 0.35) * S, r * 0.1 * S, x * S, y * S, r * S)
+  g.addColorStop(0, 'rgba(255,255,255,0.18)'); g.addColorStop(1, 'rgba(0,0,0,0.65)')
+  ctx.fillStyle = g; ctx.fillRect((x - r) * S, (y - r) * S, 2 * r * S, 2 * r * S)
+  ctx.restore()
+  ctx.save(); ctx.globalAlpha = clamp(alpha) * 0.9; ctx.strokeStyle = EM; ctx.lineWidth = 4 * S; ctx.shadowColor = EM; ctx.shadowBlur = 40 * S
+  ctx.beginPath(); ctx.arc(x * S, y * S, r * S, 0, Math.PI * 2); ctx.stroke(); ctx.restore()
+}
+// A generic armoured mask silhouette (an original shape, not Marvel's design).
+function mask(x, y, sc, alpha, glowK = 1) {
+  if (alpha <= 0.002) return
+  ctx.save(); ctx.globalAlpha = clamp(alpha); ctx.translate(x * S, y * S); ctx.scale(sc * S, sc * S)
+  // dark green hood
+  const hg = ctx.createRadialGradient(0, -40, 60, 0, 0, 300)
+  hg.addColorStop(0, '#0f3a22'); hg.addColorStop(1, '#03110a')
+  ctx.fillStyle = hg
+  ctx.beginPath(); ctx.moveTo(0, -300); ctx.bezierCurveTo(210, -280, 250, -40, 260, 260); ctx.lineTo(-260, 260)
+  ctx.bezierCurveTo(-250, -40, -210, -280, 0, -300); ctx.fill()
+  ctx.strokeStyle = 'rgba(53,224,138,0.35)'; ctx.lineWidth = 6; ctx.stroke()
+  const g = ctx.createLinearGradient(-120, -160, 120, 160)
+  g.addColorStop(0, '#b9c3cb'); g.addColorStop(0.5, '#7d8891'); g.addColorStop(1, '#2c3238')
+  ctx.fillStyle = g
+  ctx.beginPath(); ctx.moveTo(0, -170); ctx.bezierCurveTo(120, -170, 130, -40, 118, 40); ctx.bezierCurveTo(104, 120, 50, 175, 0, 182)
+  ctx.bezierCurveTo(-50, 175, -104, 120, -118, 40); ctx.bezierCurveTo(-130, -40, -120, -170, 0, -170); ctx.fill()
+  ctx.fillStyle = '#05080a'
+  for (const s of [-1, 1]) { ctx.beginPath(); ctx.moveTo(s * 22, -20); ctx.lineTo(s * 88, -30); ctx.lineTo(s * 82, -6); ctx.lineTo(s * 24, 2); ctx.closePath(); ctx.fill() }
+  ctx.fillRect(-46, 70, 92, 12)
+  ctx.strokeStyle = 'rgba(0,0,0,0.5)'; ctx.lineWidth = 4
+  for (const yy of [100, 125]) { ctx.beginPath(); ctx.moveTo(-60, yy); ctx.lineTo(60, yy); ctx.stroke() }
+  ctx.shadowColor = EM; ctx.shadowBlur = 40 * glowK; ctx.fillStyle = EM2
+  for (const s of [-1, 1]) { ctx.beginPath(); ctx.ellipse(s * 55, -14, 18, 6, 0, 0, Math.PI * 2); ctx.fill() }
+  ctx.restore()
+}
+
+// ---------------------------------------------------------------- background
+let stars = []
+function background(t) {
+  const g = ctx.createRadialGradient(W * 0.5, H * 0.45, H * 0.1, W * 0.5, H * 0.5, H * 1.1)
+  g.addColorStop(0, '#0a1a14'); g.addColorStop(0.55, '#050b09'); g.addColorStop(1, '#010202')
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H)
+  // drifting nebula glows
+  for (const [cx, cy, r, c, sp] of [[0.2, 0.3, 0.55, '20,120,70', 0.05], [0.8, 0.7, 0.6, '60,40,120', 0.04], [0.6, 0.2, 0.4, '15,90,90', 0.07]]) {
+    const x = (cx + Math.sin(t * sp) * 0.04) * W, y = (cy + Math.cos(t * sp * 1.3) * 0.04) * H
+    const n = ctx.createRadialGradient(x, y, 0, x, y, r * W)
+    n.addColorStop(0, `rgba(${c},0.22)`); n.addColorStop(1, `rgba(${c},0)`)
+    ctx.fillStyle = n; ctx.fillRect(0, 0, W, H)
+  }
+  for (const s of stars) {
+    const tw = 0.5 + 0.5 * Math.sin(t * s.f + s.p)
+    ctx.globalAlpha = s.a * (0.5 + 0.5 * tw); ctx.fillStyle = '#dfffee'
+    ctx.fillRect(((s.x + t * s.v) % 1) * W, s.y * H, s.r * S, s.r * S)
+  }
+  ctx.globalAlpha = 1
+}
+function vignette(k = 0.6) {
+  const g = ctx.createRadialGradient(W / 2, H / 2, H * 0.35, W / 2, H / 2, H)
+  g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, `rgba(0,0,0,${k})`)
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H)
+}
+function grain(t) {
+  const r = rng(Math.floor(t * 30) + 3); ctx.globalAlpha = 0.04
+  for (let i = 0; i < 2200; i++) { ctx.fillStyle = r() > 0.5 ? '#fff' : '#000'; ctx.fillRect(r() * W, r() * H, 3 * S, 3 * S) }
+  ctx.globalAlpha = 1
+}
+function fadeAll(a, c = '0,0,0') { if (a > 0) { ctx.fillStyle = `rgba(${c},${clamp(a)})`; ctx.fillRect(0, 0, W, H) } }
+// Section fade in/out envelope.
+function env(id, t, inD = 0.5, outD = 0.6) {
+  const s = sec(id), i = TL.sections.indexOf(s), next = TL.sections[i + 1]
+  const end = next ? (next.sting ?? next.start) : TL.total
+  return ease(span(t, s.start - 0.4, s.start - 0.4 + inD)) * (1 - ease(span(t, end - outD, end)))
+}
+
+// ---------------------------------------------------------------- sections
+const SECTIONS = {
+  hook(t) {
+    const a = env('hook', t)
+    const tDate = sec('hook').start, tRdj = cue('hook', 'Robert Downey'), tNot = cue('hook', 'Not as Tony'), tHero = cue('hook', 'Not as a hero')
+    const tDoom = cue('hook', 'As Victor'), tEnd = cue('hook', 'the man who might'), tPiece = cue('hook', 'But between'), tTitle = cue('hook', 'This is Avengers')
+    const titleOn = appear(t, tTitle, 0.6)
+    const k1 = a * (1 - titleOn)
+    text('DECEMBER 18', 1280, 250, { size: 120, color: EM2, alpha: k1 * appear(t, tDate, 0.6), spacing: 30, glow: 30 })
+    card('Robert_Downey_Jr', 380, 360, 640, 820, { name: 'Robert Downey Jr.', role: 'returns to Marvel', alpha: k1 * appear(t, tRdj), t, tint: appear(t, tDoom, 1.2) })
+    const lx = 1180
+    text('TONY STARK', lx, 520, { size: 110, align: 'left', alpha: k1 * appear(t, tNot), color: STEEL })
+    strike(lx - 10, 520, lx + 690, span(t, tNot + 0.6, tNot + 1.0))
+    text('A HERO', lx, 680, { size: 110, align: 'left', alpha: k1 * appear(t, tHero), color: STEEL })
+    strike(lx - 10, 680, lx + 420, span(t, tHero + 0.5, tHero + 0.9))
+    text('VICTOR VON DOOM', lx, 860, { size: 130, align: 'left', alpha: k1 * appear(t, tDoom, 0.6), color: EM, glow: 40 })
+    text('the man who might end the multiverse', lx + 4, 970, { size: 52, weight: 400, align: 'left', alpha: k1 * appear(t, tEnd), color: '#d8f5e6' })
+    for (const [s, at, x] of [['THE COMICS', 0, 1180], ['THE CASTING', 0.9, 1560], ['5 YEARS OF CLUES', 1.8, 1980]]) chip(s, x, 1120, { alpha: k1 * appear(t, tPiece + 0.8 + at), size: 36 })
+    // Title card.
+    mask(1280, 520, 1.25 * lerp(0.9, 1.05, span(t, tTitle, tTitle + 8)), a * titleOn, 1.2)
+    text('AVENGERS: DOOMSDAY', 1280, 900, { size: 150, alpha: a * titleOn, spacing: 14, glow: 20, color: '#ffffff' })
+    text('THE STORY WE CAN PREDICT', 1280, 1035, { size: 62, weight: 600, alpha: a * appear(t, tTitle + 1.2, 0.6), color: EM2, spacing: 22 })
+    return a
+  },
+
+  doom(t) {
+    const a = env('doom', t)
+    const s = sec('doom')
+    card('Robert_Downey_Jr', 160, 220, 600, 820, { name: 'Robert Downey Jr.', role: 'Victor von Doom', alpha: a, t, tint: 1 })
+    text('WHO IS DOCTOR DOOM?', 900, 250, { size: 84, align: 'left', alpha: a * appear(t, s.start), spacing: 6 })
+    const items = [['RULER OF LATVERIA', 'Latveria'], ['EARTH-828 · HOME OF THE FANTASTIC FOUR', 'the same world'], ['SCIENTIST + SORCERER', 'He is a scientist']]
+    items.forEach(([str, ph], i) => chip(str, 900, 390 + i * 110, { alpha: a * appear(t, cue('doom', ph)), size: 40 }))
+    const tReed = cue('doom', "Reed Richards'")
+    const rk = a * appear(t, tReed)
+    card('Pedro_Pascal', 1990, 240, 440, 600, { name: 'Pedro Pascal', role: 'Reed Richards', alpha: rk, t, border: '#5fb8ff' })
+    text('FRIENDS → RIVALS', 2210, 900, { size: 46, alpha: a * appear(t, cue('doom', 'Then they took')), color: GOLD, spacing: 4 })
+    chip('NOT A TONY STARK VARIANT', 900, 760, { alpha: a * appear(t, cue('doom', 'he is not an evil')), color: STEEL, size: 40 })
+    const tChild = cue('doom', 'loss of a child')
+    chip('LOST A CHILD → DARK MAGIC', 900, 880, { alpha: a * appear(t, tChild), color: GOLD, size: 44 })
+    const pulse = span(t, cue('doom', 'Remember that'), cue('doom', 'Remember that') + 2.5)
+    if (pulse > 0 && pulse < 1) { ctx.save(); ctx.globalAlpha = a * Math.sin(pulse * Math.PI) * 0.8; ctx.strokeStyle = GOLD; ctx.lineWidth = 8 * S; ctx.shadowColor = GOLD; ctx.shadowBlur = 40 * S; rrect(880 * S, 820 * S, 980 * S, 120 * S, 60 * S); ctx.stroke(); ctx.restore() }
+    return a
+  },
+
+  multiverse(t) {
+    const a = env('multiverse', t)
+    const s = sec('multiverse')
+    text('THE MULTIVERSE IS BREAKING', 1280, 170, { size: 84, alpha: a * appear(t, s.start), spacing: 8 })
+    // Branching timelines (Loki's "tree"), growing from the left.
+    const grow = span(t, s.start, cue('multiverse', 'In Doctor Strange'))
+    ctx.save(); ctx.globalAlpha = a * 0.85; ctx.strokeStyle = EM; ctx.lineWidth = 5 * S; ctx.shadowColor = EM; ctx.shadowBlur = 16 * S
+    const branch = (x, y, ang, len, depth) => {
+      if (depth > 6) return
+      const k = clamp(grow * 7 - depth)
+      if (k <= 0) return
+      const x2 = x + Math.cos(ang) * len * k, y2 = y + Math.sin(ang) * len * k
+      ctx.beginPath(); ctx.moveTo(x * S, y * S); ctx.lineTo(x2 * S, y2 * S); ctx.stroke()
+      if (k >= 1) { branch(x2, y2, ang - 0.32, len * 0.78, depth + 1); branch(x2, y2, ang + 0.32, len * 0.78, depth + 1) }
+    }
+    branch(200, 760, 0, 260, 0)
+    ctx.restore()
+    // Incursion: two universes collide, flash, both destroyed.
+    const tInc = cue('multiverse', 'An incursion'), tBoth = cue('multiverse', 'Both worlds')
+    const ia = a * appear(t, tInc - 1.2) * (1 - span(t, cue('multiverse', 'Loki ended') - 0.3, cue('multiverse', 'Loki ended') + 0.3))
+    const close = ease(span(t, tInc - 1.0, tBoth + 0.2))
+    const crack = span(t, tBoth, tBoth + 1.4)
+    if (ia > 0) {
+      bubble(1680 - 250 * (1 - close), 760, 230, { color: EM, alpha: ia * (1 - crack), label: crack < 0.1 ? 'UNIVERSE A' : '' , labelSize: 34 })
+      bubble(2160 + 250 * (1 - close), 760, 230, { color: '#9b7dff', alpha: ia * (1 - crack), label: crack < 0.1 ? 'UNIVERSE B' : '', labelSize: 34 })
+      if (crack > 0) {
+        const f = ctx.createRadialGradient(1920 * S, 760 * S, 0, 1920 * S, 760 * S, 600 * S * crack)
+        f.addColorStop(0, `rgba(255,255,240,${ia * (1 - crack)})`); f.addColorStop(1, 'rgba(255,255,240,0)')
+        ctx.fillStyle = f; ctx.fillRect(0, 0, W, H)
+        const rr = rng(9)
+        for (let i = 0; i < 70; i++) { const ang = rr() * 6.28, d = crack * (200 + rr() * 600); ctx.globalAlpha = ia * (1 - crack); ctx.fillStyle = rr() > 0.5 ? EM : '#9b7dff'; ctx.fillRect((1920 + Math.cos(ang) * d) * S, (760 + Math.sin(ang) * d) * S, 10 * S, 10 * S) }
+        ctx.globalAlpha = 1
+      }
+      text('INCURSION', 1920, 420, { size: 100, color: RED, alpha: ia * appear(t, tInc), spacing: 16, glow: 30 })
+      text('when two universes touch, both are destroyed', 1920, 1100, { size: 44, weight: 400, alpha: ia * appear(t, tBoth), color: '#ffe0e0' })
+    }
+    const tLoki = cue('multiverse', 'Loki ended'), tKang = cue('multiverse', 'The original plan'), tDrop = cue('multiverse', 'When Kang'), tTRO = cue('multiverse', 'Time Runs Out')
+    const lk = a * appear(t, tLoki) * (1 - appear(t, tKang - 0.3))
+    card('Tom_Hiddleston', 1560, 300, 560, 760, { name: 'Tom Hiddleston', role: 'Loki · God of Stories', alpha: lk, t, border: GOLD })
+    const kk = a * appear(t, tKang)
+    text('KANG', 1500, 560, { size: 150, alpha: kk, color: STEEL, spacing: 10 })
+    strike(1290, 560, 1720, span(t, tDrop, tDrop + 0.5))
+    text('→  DOOM', 1980, 560, { size: 150, alpha: a * appear(t, tDrop + 0.6), color: EM, spacing: 10, glow: 30 })
+    text('Inspired by the comic arc', 1840, 800, { size: 46, weight: 400, alpha: a * appear(t, tTRO - 1.5), color: '#d8f5e6' })
+    text('“TIME RUNS OUT”', 1840, 900, { size: 110, alpha: a * appear(t, tTRO), color: GOLD, spacing: 6, glow: 20 })
+    return a
+  },
+
+  comics(t) {
+    const a = env('comics', t)
+    const s = sec('comics')
+    text('THE COMIC BLUEPRINT', 330, 170, { size: 72, align: 'left', alpha: a * appear(t, s.start), spacing: 6 })
+    text('Time Runs Out → Secret Wars (2015)', 334, 250, { size: 40, weight: 400, align: 'left', alpha: a * appear(t, s.start + 0.5), color: EM2 })
+    const steps = [['Universes die in incursions', 'Universes are dying'], ['Destroy the other Earth, or lose both', 'destroy the other world'],
+      ['The last universes collide', 'when the very last'], ['Battleworld: one patchwork planet', 'Battleworld'],
+      ['God Emperor Doom', 'God Emperor'], ['Reed Richards takes the power back', 'The story ends']]
+    steps.forEach(([str, ph], i) => {
+      const at = cue('comics', ph), k = a * appear(t, at)
+      const y = 380 + i * 130
+      ctx.save(); ctx.globalAlpha = k; ctx.fillStyle = i === 4 ? EM : 'rgba(53,224,138,0.25)'; ctx.beginPath(); ctx.arc(360 * S, y * S, 34 * S, 0, 6.28); ctx.fill(); ctx.restore()
+      text(String(i + 1), 360, y + 2, { size: 40, alpha: k, color: i === 4 ? '#002312' : EM2 })
+      text(str, 430, y, { size: 52, weight: i === 4 ? 700 : 500, align: 'left', alpha: k, color: i === 4 ? EM : '#ffffff' })
+    })
+    const tBW = cue('comics', 'Battleworld'), tGod = cue('comics', 'God Emperor')
+    patchwork(1900, 620, 330, span(t, cue('comics', 'gathers the fragments') - 0.5, tBW + 1.5), a * appear(t, cue('comics', 'In Secret Wars')))
+    mask(1900, 620, 0.9, a * appear(t, tGod, 0.8) * (1 - appear(t, cue('comics', 'With the next') - 0.5)), 1.5)
+    const sw = a * appear(t, cue('comics', 'With the next'))
+    if (sw > 0) {
+      ctx.save(); ctx.globalAlpha = sw; rrect(1420 * S, 1000 * S, 960 * S, 170 * S, 24 * S); ctx.fillStyle = 'rgba(0,0,0,0.75)'; ctx.fill(); ctx.strokeStyle = GOLD; ctx.lineWidth = 4 * S; ctx.stroke(); ctx.restore()
+      text('NEXT: AVENGERS: SECRET WARS', 1900, 1058, { size: 46, alpha: sw, color: GOLD, spacing: 4 })
+      text('December 2027', 1900, 1122, { size: 38, weight: 400, alpha: sw })
+    }
+    return a
+  },
+
+  universes(t) {
+    const a = env('universes', t)
+    const s = sec('universes')
+    text('CONFIRMED: THREE UNIVERSES COLLIDE', 1280, 150, { size: 76, alpha: a * appear(t, s.start), spacing: 6 })
+    const merge = ease(span(t, cue('universes', 'Which, if'), cue('universes', 'Which, if') + 3.2))
+    const cols = [
+      { x: 520, label: 'EARTH-616', sub: 'Avengers · Wakanda · New Avengers', color: EM, at: cue('universes', 'From Earth six'),
+        heads: [['Anthony_Mackie', 'Sam Wilson', 'led by Sam'], ['Letitia_Wright', 'Shuri', 'Shuri'], ['Sebastian_Stan', 'Bucky', 'Bucky'], ['Florence_Pugh', 'Yelena', 'Yelena'], ['David_Harbour', 'Red Guardian', 'Red Guardian'], ['Lewis_Pullman', 'Sentry', 'the Sentry']] },
+      { x: 1280, label: 'EARTH-828', sub: 'Fantastic Four', color: '#5fb8ff', at: cue('universes', 'From Earth eight'),
+        heads: [['Pedro_Pascal', 'Reed', 'Reed, Sue'], ['Vanessa_Kirby', 'Sue', 'Sue'], ['Joseph_Quinn', 'Johnny', 'Johnny'], ['Ebon_Moss_Bachrach', 'Ben', 'Ben']] },
+      { x: 2040, label: 'EARTH-10005', sub: 'Fox X-Men', color: GOLD, at: cue('universes', 'And from Earth one'),
+        heads: [['Patrick_Stewart', 'Professor X', 'Professor X'], ['Ian_McKellen', 'Magneto', 'Magneto'], ['James_Marsden', 'Cyclops', 'Cyclops'], ['Kelsey_Grammer', 'Beast', 'Beast'], ['Channing_Tatum', 'Gambit', 'Gambit']] },
+    ]
+    for (const c of cols) {
+      const k = a * appear(t, c.at)
+      const x = lerp(c.x, 1280, merge * 0.62)
+      bubble(x, 700, 340, { color: c.color, alpha: k * (1 - merge * 0.5), fill: 0.08, label: c.label, labelSize: 52 })
+      text(c.sub, x, 1090, { size: 34, weight: 500, alpha: k * (1 - merge), color: c.color })
+      c.heads.forEach(([key, lab, ph], i) => {
+        const n = c.heads.length, cols2 = n > 4 ? 3 : 2, row = Math.floor(i / cols2), col = i % cols2
+        const rowN = Math.min(cols2, n - row * cols2)
+        const hx = x + (col - (rowN - 1) / 2) * 190, hy = 520 + row * 250
+        head(key, hx, hy, 78, { alpha: a * appear(t, cue('universes', ph)) * (1 - merge), ring: c.color, label: lab })
+      })
+    }
+    if (merge > 0) {
+      const f = ctx.createRadialGradient(1280 * S, 700 * S, 0, 1280 * S, 700 * S, 900 * S * merge)
+      f.addColorStop(0, `rgba(255,255,240,${0.7 * Math.sin(merge * Math.PI)})`); f.addColorStop(1, 'rgba(255,255,240,0)')
+      ctx.fillStyle = f; ctx.fillRect(0, 0, W, H)
+      text('= AN INCURSION', 1280, 700, { size: 120, color: RED, alpha: a * span(merge, 0.5, 0.9), spacing: 12, glow: 30 })
+    }
+    return a
+  },
+
+  science(t) {
+    const a = env('science', t)
+    const s = sec('science')
+    text('COULD UNIVERSES REALLY COLLIDE?', 1280, 160, { size: 78, alpha: a * appear(t, s.start), spacing: 6 })
+    // Bubble universes nucleating in an inflating space.
+    const nb = span(t, cue('science', 'eternal inflation') - 1, cue('science', 'If two bubbles'))
+    const rr = rng(31)
+    for (let i = 0; i < 14; i++) {
+      const x = 260 + rr() * 2040, y = 330 + rr() * 760, born = rr() * 0.8
+      const r = 40 + clamp((nb - born) * 3) * (60 + rr() * 110)
+      bubble(x, y, r, { color: i === 3 ? GOLD : EM, alpha: a * clamp((nb - born) * 4) * (1 - appear(t, cue('science', 'A circular bruise') - 0.5)), fill: 0.1 })
+      if (i === 3) text('OUR UNIVERSE', x, y, { size: 30, alpha: a * clamp((nb - born) * 4) * (1 - appear(t, cue('science', 'A circular bruise') - 0.5)), color: GOLD })
+    }
+    // The CMB with a "bruise".
+    const cm = a * appear(t, cue('science', 'A circular bruise') - 0.3)
+    if (cm > 0) {
+      const cx = 1280, cy = 700, R = 420
+      ctx.save(); ctx.globalAlpha = cm; ctx.beginPath(); ctx.ellipse(cx * S, cy * S, R * 1.9 * S, R * S, 0, 0, 6.28); ctx.clip()
+      const r2 = rng(5)
+      for (let i = 0; i < 2600; i++) {
+        const x = cx + (r2() - 0.5) * R * 3.8, y = cy + (r2() - 0.5) * R * 2, v = r2()
+        ctx.fillStyle = v > 0.66 ? 'rgba(255,120,60,0.5)' : v > 0.33 ? 'rgba(255,210,90,0.45)' : 'rgba(60,110,255,0.45)'
+        ctx.beginPath(); ctx.arc(x * S, y * S, (10 + r2() * 26) * S, 0, 6.28); ctx.fill()
+      }
+      ctx.restore()
+      ctx.save(); ctx.globalAlpha = cm; ctx.strokeStyle = 'rgba(255,255,255,0.7)'; ctx.lineWidth = 4 * S
+      ctx.beginPath(); ctx.ellipse(cx * S, cy * S, R * 1.9 * S, R * S, 0, 0, 6.28); ctx.stroke(); ctx.restore()
+      const bk = a * appear(t, cue('science', 'A circular bruise'))
+      const pulse = 0.5 + 0.5 * Math.sin(t * 3)
+      ctx.save(); ctx.globalAlpha = bk * (1 - appear(t, cue('science', 'They found no') + 0.5) * 0.7); ctx.strokeStyle = EM2; ctx.lineWidth = (6 + pulse * 4) * S; ctx.setLineDash([18 * S, 12 * S])
+      ctx.beginPath(); ctx.arc(1560 * S, 600 * S, 150 * S, 0, 6.28); ctx.stroke(); ctx.restore()
+      text('the cosmic microwave background (illustration)', 1280, 1180, { size: 34, weight: 400, alpha: cm * 0.85 })
+      text('“bruise” from a bubble collision?', 1840, 410, { size: 40, alpha: bk, color: EM2 })
+      const fk = a * appear(t, cue('science', 'In twenty eleven'))
+      chip('2011 · WMAP DATA SEARCHED', 260, 380, { alpha: fk, color: GOLD, size: 38 })
+      chip('RESULT: NO CONVINCING EVIDENCE', 260, 480, { alpha: a * appear(t, cue('science', 'They found no')), color: RED, size: 38 })
+      text('Feeney, Johnson, Mortlock & Peiris, Phys. Rev. Lett. 107 (2011)', 1280, 1250, { size: 28, weight: 400, alpha: fk * 0.75 })
+    }
+    return a
+  },
+
+  outro(t) {
+    const a = env('outro', t, 0.5, 1.5)
+    const s = sec('outro')
+    mask(640, 640, 1.1, a * appear(t, s.start), 1.4)
+    text('WHICH THEORY IS RIGHT?', 1640, 300, { size: 86, alpha: a * appear(t, cue('outro', 'Which of these')), spacing: 6 })
+    const list = ['1  Doom wants to save the multiverse', '2  Reed vs Victor is the heart', '3  Steve returns as Nomad', '4  Franklin is the prize',
+      '5  Doom goes after Loki', '6  Doom + Wanda', '7  The Void is turned on the heroes', '8  It ends on Battleworld']
+    list.forEach((l, i) => text(l, 1180, 430 + i * 72, { size: 44, weight: 500, align: 'left', alpha: a * appear(t, cue('outro', 'Which of these') + 0.25 * i), color: i % 2 ? '#d8f5e6' : '#ffffff' }))
+    chip('COMMENT YOUR PREDICTION', 1180, 1060, { alpha: a * appear(t, cue('outro', 'Tell me')), color: GOLD, size: 44 })
+    chip('SUBSCRIBE FOR THE FOLLOW-UP', 1180, 1170, { alpha: a * appear(t, cue('outro', 'Subscribe')), color: EM, size: 44 })
+    return a
+  },
+}
+
+// Prediction sections share a layout: a kicker, the claim, a confidence meter and the relevant people.
+const PRED = {
+  p1: { title: 'Doom wants to SAVE the multiverse', sub: 'His way.', conf: 2, people: [['Robert_Downey_Jr', 'Robert Downey Jr.', 'Doctor Doom']] },
+  p2: { title: 'Reed vs Victor is the heart of the film', sub: 'Two geniuses, one friendship', conf: 3, people: [['Pedro_Pascal', 'Pedro Pascal', 'Reed Richards'], ['Robert_Downey_Jr', 'Robert Downey Jr.', 'Doctor Doom']] },
+  p3: { title: 'Steve Rogers returns as Nomad', sub: 'The collapse reaches his life in the past', conf: 2, people: [['Chris_Evans', 'Chris Evans', 'Steve Rogers'], ['Hayley_Atwell', 'Hayley Atwell', 'Peggy Carter']] },
+  p4: { title: 'Franklin Richards is the prize', sub: 'A child who can create universes', conf: 1, people: [['Pedro_Pascal', 'Pedro Pascal', 'Reed'], ['Vanessa_Kirby', 'Vanessa Kirby', 'Sue']] },
+  p5: { title: 'Doom goes after Loki', sub: 'The god holding every timeline together', conf: 1, people: [['Tom_Hiddleston', 'Tom Hiddleston', 'Loki'], ['Chris_Hemsworth', 'Chris Hemsworth', 'Thor']] },
+  p6: { title: 'Doom isn’t working alone', sub: 'Wanda’s chaos magic + Doom’s witches', conf: 2, people: [['Elizabeth_Olsen', 'Elizabeth Olsen', 'Scarlet Witch'], ['Robert_Downey_Jr', 'Robert Downey Jr.', 'Doctor Doom']] },
+  p7: { title: 'Someone turns the Void on the heroes', sub: 'Stronger than all the Avengers combined', conf: 0, people: [['Lewis_Pullman', 'Lewis Pullman', 'Sentry']] },
+  p8: { title: 'It ends like Infinity War', sub: 'Battleworld, with Doom on its throne', conf: 2, people: [] },
+}
+const CONF = ['WILD THEORY', 'COMIC-BASED GUESS', 'STRONGLY HINTED', 'CONFIRMED THEME']
+const CONFC = [RED, GOLD, EM, '#5fb8ff']
+function prediction(id, t) {
+  const s = sec(id), p = PRED[id], n = id.slice(1)
+  // Sting: big number.
+  const st = span(t, s.sting, s.start)
+  if (st > 0 && st < 1) {
+    const k = Math.sin(st * Math.PI)
+    text('PREDICTION', 1280, 560, { size: 90, alpha: k, color: EM2, spacing: 30 })
+    text(n, 1280, 780, { size: 330, alpha: k, color: '#ffffff', glow: 40 })
+  }
+  const a = env(id, t, 0.5, 0.5)
+  if (a <= 0.002) return st > 0 && st < 1 ? 1 : 0
+  text(`PREDICTION ${n}`, 200, 190, { size: 46, align: 'left', alpha: a, color: EM2, spacing: 14 })
+  const lines = wrap(p.title, 84, p.people.length > 1 ? 1050 : 1350)
+  lines.forEach((ln, i) => text(ln, 200, 290 + i * 96, { size: 84, align: 'left', alpha: a * appear(t, s.start + 0.2) }))
+  const off = (lines.length - 1) * 96
+  text(p.sub, 204, 390 + off, { size: 50, weight: 400, align: 'left', alpha: a * appear(t, s.start + 0.8), color: '#d8f5e6', maxW: 1200 })
+  // Confidence meter.
+  const ck = a * appear(t, s.start + 1.2)
+  ctx.save(); ctx.translate(0, off * S)
+  text('HOW SURE?', 204, 520, { size: 34, weight: 600, align: 'left', alpha: ck, color: STEEL, spacing: 8 })
+  for (let i = 0; i < 4; i++) {
+    ctx.save(); ctx.globalAlpha = ck; rrect((204 + i * 130) * S, 560 * S, 118 * S, 26 * S, 13 * S)
+    ctx.fillStyle = i <= p.conf ? CONFC[p.conf] : 'rgba(255,255,255,0.12)'; ctx.fill(); ctx.restore()
+  }
+  text(CONF[p.conf], 204, 640, { size: 46, align: 'left', alpha: ck, color: CONFC[p.conf], spacing: 6 })
+  ctx.restore()
+  // People.
+  const n2 = p.people.length
+  p.people.forEach(([key, name, role], i) => {
+    const w = n2 === 1 ? 640 : 470, h = n2 === 1 ? 860 : 660
+    const x = n2 === 1 ? 1720 : 1400 + i * 520, y = n2 === 1 ? 200 : 300
+    card(key, x, y, w, h, { name, role, alpha: a * appear(t, s.start + 0.5 + i * 0.4), t: t - s.start, tint: key === 'Robert_Downey_Jr' ? 1 : 0 })
+  })
+  // Extra visuals per prediction.
+  if (id === 'p1') { const sv = appear(t, cue('p1', 'rebuilds reality')); patchwork(1000, 900, 170, sv, a * sv) }
+  if (id === 'p2') text('VS', 1895, 630, { size: 120, alpha: a * appear(t, s.start + 1.4), color: GOLD, glow: 30 })
+  if (id === 'p3') chip('NEW ENDGAME FOOTAGE BRIDGES INTO DOOMSDAY', 204, 820, { alpha: a * appear(t, cue('p3', 'The Endgame re-release')), size: 36, color: GOLD })
+  if (id === 'p3') chip('NOMAD', 204, 940, { alpha: a * appear(t, cue('p3', 'Nomad')), size: 48, color: EM })
+  if (id === 'p4') { chip('FRANKLIN RICHARDS · CONFIRMED TO APPEAR', 204, 820, { alpha: a * appear(t, cue('p4', "Reed and Sue's son")), size: 36, color: '#5fb8ff' }); chip('DOOM: LOST A CHILD', 204, 940, { alpha: a * appear(t, cue('p4', "Now remember")), size: 40, color: GOLD }) }
+  if (id === 'p5') chip('“A STRANGE, HYPNOTIC FAMILIARITY” · CHRIS HEMSWORTH', 204, 860, { alpha: a * appear(t, cue('p5', "Chris Hemsworth's own")), size: 34, color: GOLD })
+  if (id === 'p6') chip('VISIONQUEST FINALE: DOOM + WANDA', 204, 820, { alpha: a * appear(t, cue('p6', 'The final episode')), size: 38, color: '#ff7ab0' })
+  if (id === 'p6') chip('DOOM’S COVEN OF WITCHES · CONFIRMED', 204, 940, { alpha: a * appear(t, cue('p6', 'coven')), size: 38, color: EM })
+  if (id === 'p7') { const vk = a * appear(t, cue('p7', 'the Void')); ctx.save(); ctx.globalAlpha = vk * 0.85; const g = ctx.createRadialGradient(1100 * S, 950 * S, 0, 1100 * S, 950 * S, 380 * S); g.addColorStop(0, 'rgba(0,0,0,1)'); g.addColorStop(0.7, 'rgba(20,0,30,0.8)'); g.addColorStop(1, 'rgba(0,0,0,0)'); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H); ctx.restore(); text('THE VOID', 1100, 950, { size: 80, alpha: vk, color: '#c59bff', glow: 30, spacing: 12 }) }
+  if (id === 'p8') {
+    patchwork(1900, 640, 380, span(t, cue('p8', 'a new world') - 0.5, cue('p8', 'Battleworld') + 1.5), a * appear(t, cue('p8', 'a new world') - 0.5) * (1 - appear(t, cue('p8', 'And for the X-Men') - 0.4)))
+    mask(1900, 640, 0.9, a * appear(t, cue('p8', 'With Doom')) * (1 - appear(t, cue('p8', 'And for the X-Men') - 0.4)), 1.5)
+    const xk = a * appear(t, cue('p8', 'And for the X-Men'))
+    card('Patrick_Stewart', 1260, 280, 520, 700, { name: 'Sir Patrick Stewart', role: 'Professor X · final performance', alpha: xk, t: t - s.start, border: GOLD })
+    card('Ian_McKellen', 1840, 280, 520, 700, { name: 'Sir Ian McKellen', role: 'Magneto', alpha: xk * appear(t, cue('p8', 'And for the X-Men') + 0.4), t: t - s.start, border: GOLD })
+  }
+  return a
+}
+
+// ---------------------------------------------------------------- page API for render.py
+window.setup = async (w, h) => {
+  W = w; H = h; S = w / 2560
+  out = document.createElement('canvas'); out.width = W; out.height = H; ctx = out.getContext('2d')
+  TL = await (await fetch('timeline.json')).json()
+  const credits = await (await fetch('cast_credits.json')).json()
+  await Promise.all(credits.map((c) => new Promise((res) => {
+    const key = c.file.replace('.jpg', ''), im = new Image()
+    im.onload = () => { IMG[key] = im; res() }; im.onerror = res; im.src = 'cast/' + c.file
+    CRED[key] = { author: c.author.replace(/&amp;/g, '&').split(/\s{2,}|\n/)[0].slice(0, 40), licence: c.licence }
+  })))
+  await document.fonts.ready
+  const r = rng(13)
+  stars = Array.from({ length: 450 }, () => ({ x: r(), y: r(), r: 1 + r() * 2.5, a: 0.3 + r() * 0.6, f: 0.5 + r() * 2, p: r() * 6, v: 0.001 + r() * 0.003 }))
+  return `total ${TL.total}s, ${Object.keys(IMG).length} photos`
+}
+
+window.frame = async (t) => {
+  ctx.setTransform(1, 0, 0, 1, 0, 0)
+  background(t)
+  for (const s of TL.sections) {
+    const from = (s.sting ?? s.start) - 1, i = TL.sections.indexOf(s), next = TL.sections[i + 1]
+    const to = next ? (next.sting ?? next.start) + 0.5 : TL.total
+    if (t < from || t > to) continue
+    if (SECTIONS[s.id]) SECTIONS[s.id](t)
+    else if (PRED[s.id]) prediction(s.id, t)
+  }
+  vignette(0.55)
+  grain(t)
+  fadeAll(1 - span(t, 0, 1.2))
+  fadeAll(span(t, TL.total - 2.5, TL.total))
+  return out.toDataURL('image/jpeg', 0.92)
+}
+</script>

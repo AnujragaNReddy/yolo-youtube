@@ -17,3 +17,9 @@ captions.ass
 *.mp4
 *.webm
 *.wav
+
+# Doomsday: downloaded cast photos and research notes (re-fetch with productions/doomsday/fetch_cast.py)
+productions/doomsday/cast/
+productions/doomsday/web/cast/
+productions/doomsday/cast_sheet.jpg
+productions/doomsday/wiki_doomsday.txt
